@@ -35,41 +35,34 @@ export default function Impact() {
         "La demo revisa patrones matemáticos y puede abstenerse si un cambio es ambiguo.",
       ),
     ],
-    [
-      l("Adaptive practice · BKT", "Práctica adaptativa · BKT"),
-      l(
-        "Bayesian knowledge tracing updates the skill estimate after each attempt.",
-        "El seguimiento bayesiano actualiza el dominio estimado después de cada intento.",
-      ),
-    ],
   ];
   const policies = [
     [
       l("What stays private", "Privacidad"),
       l(
-        "Private classrooms store diagnosis metadata, including a pseudonymous roster ID, a keyed fingerprint of the checked work, the date, the category or unclassified status, and the correction status. Teacher reports show class totals. Classroom records do not store worksheet images or raw transcription.",
-        "Las clases privadas guardan metadatos del diagnóstico, como un identificador seudónimo del miembro, una huella con clave del trabajo revisado, la fecha, la categoría o estado sin clasificar y el estado de corrección. Los informes docentes muestran totales de la clase. Los registros de clase no guardan imágenes ni transcripciones originales.",
+        "Independent worksheets and student drafts stay private. A classroom teacher can see work the student turns in and the roster’s display names and completion status. The legacy class report stores diagnosis metadata with a pseudonymous roster ID.",
+        "Las hojas independientes y los borradores se mantienen privados. El docente de la clase puede ver el trabajo entregado, los nombres visibles y el estado de las tareas. El informe de clase anterior guarda metadatos del diagnóstico con un identificador seudónimo.",
       ),
     ],
     [
       l("How hints stay safe", "Seguridad de las pistas"),
       l(
-        "Prompts prohibit solutions. A deterministic filter accepts only approved questions and hints for the selected skill. After two misses, a worked example must have a different prompt and result.",
-        "Las instrucciones prohíben dar soluciones. Un filtro solo acepta preguntas y pistas aprobadas para la habilidad. Tras dos errores se muestra otro ejemplo con un enunciado y resultado distintos.",
+        "The worksheet checker verifies the steps and uses reviewed questions and hints. When the cause is uncertain, it asks the student to examine their reasoning.",
+        "El verificador revisa los pasos y usa preguntas y pistas aprobadas. Cuando la causa no está clara, pide al estudiante que revise su razonamiento.",
       ),
     ],
     [
       l("Before classroom use", "Antes de usar en clase"),
       l(
-        "Private classrooms require a roster credential in addition to the class code. Only authorized teachers can view their class reports. In connected mode, the configured AI provider receives images submitted for transcription and relevant math text for diagnosis or scratchpad feedback. Crop out names and review the provider’s retention settings before use.",
-        "Las clases privadas requieren una credencial de la lista de miembros además del código de clase. Solo los docentes autorizados pueden ver los informes de su clase. En modo conectado, el proveedor de IA configurado recibe las imágenes enviadas para transcripción y el texto matemático pertinente para el diagnóstico o la revisión del borrador. Recorta los nombres y revisa la retención de datos del proveedor antes de usarlo.",
+        "Account classrooms use email verification and classroom membership. Only authorized teachers can view their class reports. Worksheet checks in Classroom use the local checker. If a legacy classroom uses a connected AI provider, review its handling of worksheet images and math text before submitting real student work.",
+        "Las clases con cuentas requieren verificación del correo y pertenencia a la clase. Solo los docentes autorizados pueden ver los informes de su clase. Las hojas en Clase se revisan con el verificador local. Si una clase anterior usa un proveedor de IA, revisa cómo trata las imágenes y el texto matemático antes de enviar trabajo de estudiantes.",
       ),
     ],
     [
       l("Student control", "Control del estudiante"),
       l(
-        "Students can correct a misread line and switch languages or display settings at any time. Mastery and session summaries stay in this browser. Clear site data on shared devices. Treat diagnoses as suggestions for review, never grades.",
-        "Puedes corregir cualquier línea y cambiar el idioma o la pantalla. El dominio y las sesiones se guardan en este navegador. Borra los datos en equipos compartidos. Los diagnósticos son sugerencias, no calificaciones.",
+        "Students can correct a misread line and switch languages or display settings at any time. Clear site data on shared devices. Treat diagnoses as suggestions for review, never grades.",
+        "Puedes corregir cualquier línea y cambiar el idioma o la pantalla. Borra los datos en equipos compartidos. Los diagnósticos son sugerencias, no calificaciones.",
       ),
     ],
   ];
@@ -98,7 +91,6 @@ export default function Impact() {
           <a href="/review">
             {l("Review work before the AI", "Revisar antes que la IA")}
           </a>
-          <a href="#video">{l("Watch video", "Ver video")}</a>
           <a href="#evidence">{l("See test results ↓", "Ver resultados ↓")}</a>
         </div>
       </section>
@@ -163,49 +155,6 @@ export default function Impact() {
             "La guía de álgebra recomienda discutir errores en ejemplos resueltos. El laboratorio invita a identificar el primer cambio que rompe la equivalencia antes de ver comentarios.",
           )}
         </p>
-        <p>
-          <a href="https://doi.org/10.1007/BF01099821">
-            Corbett &amp; Anderson (1994)
-          </a>{" "}
-          ·{" "}
-          {l(
-            "Knowledge tracing informs the practice meter. Its starting probabilities are design assumptions. The meter estimates mastery and should never determine grades.",
-            "El seguimiento del conocimiento inspira el medidor. Las probabilidades iniciales son supuestos. La estimación de dominio no debe determinar calificaciones.",
-          )}
-        </p>
-      </section>
-      <section className="card screening" id="video">
-        <small className="eyebrow">
-          {l("Project film · 2 min 8 s", "Video del proyecto · 2 min 8 s")}
-        </small>
-        <h2>
-          {l(
-            "From a student’s mistake to tomorrow’s lesson",
-            "Del error de un estudiante a la lección de mañana",
-          )}
-        </h2>
-        <p>
-          {l(
-            "Silent walkthrough with English captions. The interactive tour is also available in Spanish.",
-            "Video sin sonido con subtítulos en inglés. El recorrido interactivo también está en español.",
-          )}
-        </p>
-        <video
-          controls
-          playsInline
-          preload="metadata"
-          aria-label={l(
-            "MisconceptionAI walkthrough",
-            "Demostración de MisconceptionAI",
-          )}
-          src="/walkthrough.mp4"
-        />
-        <div className="actions">
-          <a href="/walkthrough.mp4">{l("Open video", "Abrir video")}</a>
-          <a href="/walkthrough.txt">
-            {l("Read transcript", "Leer transcripción")}
-          </a>
-        </div>
       </section>
       <section className="pilot card">
         <h2>

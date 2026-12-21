@@ -4,8 +4,6 @@ import { usePathname } from "next/navigation";
 import { X, ShieldCheck } from "lucide-react";
 import { useLanguage } from "./locale";
 import { MathLine } from "./MathRenderer";
-import { update } from "../lib/bkt";
-import { progressKey, read } from "../lib/device";
 import { samples, skills } from "../lib/taxonomy";
 export function Tour({
   step,
@@ -21,7 +19,6 @@ export function Tour({
   const titles = [
     l("Scan sample work", "Escanea una muestra"),
     l("Inspect the first misstep", "Revisa el primer error"),
-    l("Try adaptive practice", "Prueba la práctica adaptativa"),
     l("Plan a class warm-up", "Prepara una actividad"),
   ];
   const notes = [
@@ -33,15 +30,6 @@ export function Tour({
       "Only the first error is flagged. Explore the hints and the diagnosis below.",
       "Solo se marca el primer error. Explora el diagnóstico y las pistas.",
     ),
-    done
-      ? l(
-          "Your response changed the mastery estimate. Open the class report next.",
-          "Tu respuesta actualizó el dominio. Abre el informe de clase.",
-        )
-      : l(
-          "Enter the missing value and check your reasoning to see mastery change.",
-          "Completa el recuadro y comprueba cómo cambia el dominio.",
-        ),
     done
       ? l(
           "Walkthrough complete. Try projecting the discussion questions.",
@@ -59,7 +47,7 @@ export function Tour({
     >
       <div>
         <small>
-          {l("Judge demo", "Demo para jueces")} · {step}/4
+          {l("Judge demo", "Demo para jueces")} · {step}/3
         </small>
         <div className="stepsBar" aria-hidden="true">
           {titles.map((t, i) => (
@@ -80,50 +68,6 @@ export function Tour({
     </section>
   );
 }
-const pct = (p: number) => (p * 100).toFixed(1) + "%";
-export function Bkt({
-  prior,
-  after,
-  ok,
-}: {
-  prior: number;
-  after?: number;
-  ok?: boolean;
-}) {
-  const { l } = useLanguage();
-  return (
-    <div className="bkt">
-      <b>
-        {l("Bayesian knowledge tracing", "Seguimiento bayesiano del dominio")}
-      </b>
-      <MathLine
-        s={String.raw`q=\frac{p\,P(r\mid L)}{p\,P(r\mid L)+(1-p)\,P(r\mid \neg L)}`}
-      />
-      <MathLine s={String.raw`P(L_n)=q+(1-q)\times0.12`} />
-      <p>
-        {l(
-          "p is prior mastery. q is mastery after observing the response. Slip 10%, guess 20%, learning 12%.",
-          "p es el dominio previo y q la estimación tras la respuesta. Desliz 10 %, acierto al azar 20 %, aprendizaje 12 %.",
-        )}
-      </p>
-      {after === undefined ? (
-        <p>
-          {l("Projected next attempt", "Proyección del siguiente intento")} ·{" "}
-          {pct(prior)} → {pct(update(prior, true))}{" "}
-          {l("if correct", "si aciertas")} / {pct(update(prior, false))}{" "}
-          {l("if missed", "si fallas")}
-        </p>
-      ) : (
-        <strong>
-          {ok
-            ? l("Correct", "Acierto")
-            : l("Needs practice", "Necesita práctica")}{" "}
-          · {pct(prior)} → {pct(after)}
-        </strong>
-      )}
-    </div>
-  );
-}
 export type Extracted = { latex: string; confidence?: number };
 export function Explain({
   match,
@@ -131,14 +75,11 @@ export function Explain({
   work,
   scan,
   skill,
-  judge,
   index,
   demo,
   taxonomyId,
   passed,
   uncertain,
-  scope,
-  change,
 }: {
   match?: {
     similarity: number;
@@ -149,17 +90,13 @@ export function Explain({
   work: string[];
   scan: Extracted[];
   skill: number;
-  judge: boolean;
   index: number;
   demo: boolean;
   taxonomyId: string;
   passed: boolean;
   uncertain: boolean;
-  scope: string;
-  change?: { prior: number; after: number; ok: boolean };
 }) {
   const { l, tr } = useLanguage();
-  const initial = Number(read(progressKey(scope, "mastery" + skill)) ?? 0.2);
   return (
     <details className="explain">
       <summary>
@@ -239,7 +176,8 @@ export function Explain({
                   "100 % de coincidencia · muestra preparada",
                 )
               : confidence != null
-                ? l("OCR estimate ", "Estimación OCR ") + pct(confidence)
+                ? l("OCR estimate ", "Estimación OCR ") +
+                  (100 * confidence).toFixed(1) + "%"
                 : l("Confidence unavailable", "Confianza no disponible")}
             {work[i] !== latex && l(" · edited", " · editado")}
           </small>
@@ -266,16 +204,6 @@ export function Explain({
           "Se verificaron la pregunta y las tres pistas con las guías aprobadas.",
         )}
       </small>
-      {!uncertain && (
-        <Bkt
-          prior={
-            change?.prior ??
-            (judge || !(initial >= 0 && initial <= 1) ? 0.2 : initial)
-          }
-          after={change?.after}
-          ok={change?.ok}
-        />
-      )}
     </details>
   );
 }

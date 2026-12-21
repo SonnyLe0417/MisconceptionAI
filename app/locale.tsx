@@ -1,9 +1,7 @@
 "use client";
 import { createContext, useContext } from "react";
-import {
-  practiceSkills as skills,
-  practiceSpanish as spanish,
-} from "../lib/catalog";
+import { skills } from "../lib/taxonomy";
+import { spanish } from "../lib/spanish";
 
 export const Language = createContext(false);
 const phrases = new Map(

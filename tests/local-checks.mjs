@@ -280,39 +280,6 @@ try {
     ],
   });
   await verify(
-    "S-03 and U-02 tab resumes unfinished work and a different member has a separate draft",
-    async () => {
-      const ctx = await browser.newContext();
-      try {
-        const p = await ctx.newPage();
-        await p.goto(base + "/practice?skill=3");
-        await p.getByRole("button", { name: /Scratchpad off/ }).click();
-        await p.getByLabel("Step 1", { exact: true }).fill("8*2");
-        await p.getByLabel("Your answer").fill("16");
-        const exercise = await p.locator(".equation .katex").innerText();
-        await p.reload();
-        await p.getByLabel("Your answer").waitFor();
-        assert.equal(await p.getByLabel("Your answer").inputValue(), "16");
-        assert.equal(
-          await p.getByLabel("Step 1", { exact: true }).inputValue(),
-          "8*2",
-        );
-        assert.equal(await p.locator(".equation .katex").innerText(), exercise);
-        await p.getByRole("button", { name: "Demo class" }).click();
-        await p.getByLabel("Class code").fill(alternate.room);
-        await p.getByLabel("Membership credential").fill(alternate.credential);
-        await p.getByRole("button", { name: "Join classroom" }).click();
-        await p
-          .getByRole("button", { name: "Class " + alternate.room })
-          .waitFor();
-        await p.getByLabel("Your answer").waitFor();
-        assert.equal(await p.getByLabel("Your answer").inputValue(), "");
-      } finally {
-        await ctx.close();
-      }
-    },
-  );
-  await verify(
     "S-05 selecting another source stops the active camera track",
     async () => {
       const ctx = await browser.newContext({ permissions: ["camera"] });
@@ -349,13 +316,15 @@ try {
         const p = await browser.newPage();
         try {
           await p.route(
-            "**/api/practice/generate",
+            "**/api/diagnose",
             (route) => route.fulfill(errorResponse),
             { times: 1 },
           );
-          await p.goto(base + "/practice");
+          await p.goto(base);
+          await p.locator(".example").first().click();
+          await p.getByText("Check steps", { exact: true }).click();
           await p.getByRole("button", { name: "Retry", exact: true }).click();
-          await p.getByLabel("Your answer").waitFor();
+          await p.getByLabel("Fix Step 2").waitFor();
         } finally {
           await p.close();
         }

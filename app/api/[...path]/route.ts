@@ -2,7 +2,6 @@ import { evaluate } from "../../../lib/evaluation";
 import { checkGuidance } from "../../../lib/safety";
 import { z } from "zod";
 import { DemoProvider, provider } from "../../../lib/provider";
-import { practiceSkills } from "../../../lib/catalog";
 import { skills } from "../../../lib/taxonomy";
 import {
   record,
@@ -12,10 +11,9 @@ import {
   reserveAi,
   UNCLASSIFIED,
 } from "../../../lib/db";
-import { update, tier } from "../../../lib/bkt";
-import { analogous, checkSteps } from "../../../lib/practice";
-import { problem, close, numeric } from "../../../lib/math";
+import { problem } from "../../../lib/math";
 import { MathInputError } from "../../../lib/expression";
+import { learningConfigured } from "../../../lib/learning-server";
 import {
   ApiError,
   classCode,
@@ -30,13 +28,6 @@ import {
 } from "../../../lib/access";
 const line = z.string().trim().min(1).max(200);
 const work = z.array(line).min(1).max(20);
-const practice = {
-  skill: z
-    .int()
-    .min(0)
-    .max(practiceSkills.length - 1),
-  p: z.number().min(0).max(1),
-};
 const json = (data: unknown, options?: ResponseInit) =>
   Response.json(data, {
     ...options,
@@ -52,8 +43,9 @@ export async function GET(req: Request) {
     return json({}, { status: 404 });
   try {
     return json({
-      member: publicMember(memberFor(req)),
+      member: learningConfigured() ? null : publicMember(memberFor(req)),
       connected: Boolean(process.env.AI_API_KEY) && durableClassrooms,
+      accounts: learningConfigured(),
     });
   } catch {
     return json(
@@ -67,6 +59,8 @@ export async function POST(req: Request) {
     sameOrigin(req);
     const path = new URL(req.url).pathname.slice(5);
     const payload = await readJson(req, path === "scan" ? 3_601_024 : 32_768);
+    if (learningConfigured() && (path === "classroom/join" || path === "classroom/leave"))
+      throw new ApiError(404, "Use Classroom to manage account memberships.");
     if (path === "classroom/leave")
       return json(
         { ok: true },
@@ -115,10 +109,10 @@ export async function POST(req: Request) {
         .passthrough(),
       payload,
     );
-    const member =
-      judge || code === "DEMO" || path === "evaluate"
-        ? null
-        : requireMember(req, code, path.startsWith("teacher/"));
+    const publicMode = judge || code === "DEMO" || path === "evaluate";
+    if (!publicMode && learningConfigured())
+      throw new ApiError(403, "Open this classroom from your account.");
+    const member = publicMode ? null : requireMember(req, code, path.startsWith("teacher/"));
     const connected = Boolean(member && process.env.AI_API_KEY);
     const engine = connected ? provider : new DemoProvider();
     switch (path) {
@@ -177,54 +171,6 @@ export async function POST(req: Request) {
             "This correction no longer matches a recorded diagnosis.",
           );
         return json({ valid });
-      }
-      case "practice/generate": {
-        const { skill, p, previous } = input(
-          z.strictObject({ ...practice, previous: line.optional() }),
-          body,
-        );
-        let n = judge && !previous ? 6 : Math.floor(Math.random() * 10000);
-        for (let i = 0; i < 20 && problem(skill, p, n)[0] === previous; i++)
-          n = (n + 1) % 10000;
-        return json({ n, latex: problem(skill, p, n)[0], tier: tier(p) });
-      }
-      case "practice/submit": {
-        const { skill, p, n, answer, start, steps, misses } = input(
-          z.strictObject({
-            ...practice,
-            start: practice.p,
-            n: z.int().min(0).max(9999),
-            answer: z.union([line, z.number()]),
-            steps: z.array(z.string().trim().max(200)).max(3).default([]),
-            misses: z.int().nonnegative().default(0),
-          }),
-          body,
-        );
-        let value: number;
-        try {
-          value = numeric(String(answer));
-        } catch {
-          return json(
-            {
-              error:
-                "Enter one number or calculation. Check parentheses and denominators.",
-            },
-            { status: 422 },
-          );
-        }
-        if (member && connected && steps.some(Boolean))
-          await reserveAi(member, 1);
-        const index = await checkSteps(skill, start, n, steps, !connected);
-        const ok = index < 0 && close(problem(skill, start, n)[1], value);
-        return json({
-          ok,
-          index,
-          example: !ok && misses >= 1 ? analogous(skill, start, n) : undefined,
-          p: update(p, ok),
-          feedback: ok
-            ? "Nice reasoning! Try another."
-            : practiceSkills[skill][1],
-        });
       }
       case "teacher/analytics":
         return json(await analytics(code, judge, judge ? event : null));

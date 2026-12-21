@@ -2,8 +2,6 @@
 import { previewMath } from "../lib/expression";
 import { useLanguage } from "./locale";
 import { tourEvent } from "../lib/tourEvent";
-import { progressKey, read, save } from "../lib/device";
-import { update } from "../lib/bkt";
 import { Tour, Explain, type Extracted } from "./Tour";
 import { useState, useRef, useEffect } from "react";
 import {
@@ -18,7 +16,6 @@ import {
   RotateCw,
   ScanLine,
   ListChecks,
-  Target,
   X,
   FlaskConical,
 } from "lucide-react";
@@ -27,6 +24,7 @@ import { prepare } from "../lib/image";
 import { MathLine, useApi } from "./shared";
 import { Whiteboard } from "./Whiteboard";
 import { Paper } from "./art";
+import { classroomRequest } from "./classroom/client";
 function StudentMath({ value }: { value: string }) {
   const preview = previewMath(value);
   return preview ? <MathLine s={preview} /> : <span>{value}</span>;
@@ -34,7 +32,7 @@ function StudentMath({ value }: { value: string }) {
 
 export default function Home() {
   const { es, l, tr } = useLanguage();
-  const { demo, judge, run, busy, notice, warn, scope } = useApi(),
+  const { demo, judge, run, busy, notice, warn, accounts } = useApi(),
     file = useRef<HTMLInputElement>(null),
     camera = useRef<HTMLInputElement>(null),
     video = useRef<HTMLVideoElement>(null),
@@ -64,8 +62,30 @@ export default function Home() {
     [fixed, success] = useState<boolean>(),
     [fix, type] = useState(""),
     [live, stream] = useState(false);
-  const [scan, extracted] = useState<Extracted[]>([]),
-    [change, score] = useState<{ prior: number; after: number; ok: boolean }>();
+  const [scan, extracted] = useState<Extracted[]>([]);
+  const [savingCopy, setSavingCopy] = useState(false);
+  const copyPending = useRef(false);
+  async function savePrivateCopy() {
+    if (copyPending.current || judge) return;
+    copyPending.current = true;
+    setSavingCopy(true);
+    warn("");
+    try {
+      const account = await classroomRequest<{ profile?: { role: string } }>();
+      if (account.profile?.role !== "student") {
+        warn(l("Use Classroom to sign in as a student, then save a private copy here.", "Inicia sesión como estudiante en Clase y luego guarda una copia privada aquí."));
+        return;
+      }
+      const lines = work.map((line, i) => fixed && i === result?.index ? fix : line).map((line) => line.trim()).filter(Boolean);
+      const saved = await classroomRequest<{ id: string }>("independent", { title: l("Independent worksheet", "Hoja independiente"), lines });
+      location.assign("/classroom?work=" + encodeURIComponent(saved.id));
+    } catch (error) {
+      warn(error instanceof Error ? error.message : "Could not save your private worksheet.");
+    } finally {
+      copyPending.current = false;
+      setSavingCopy(false);
+    }
+  }
   useEffect(() => {
     if (judge) {
       tourEvent(-1);
@@ -85,10 +105,6 @@ export default function Home() {
       release();
     };
   }, []);
-  const practice =
-    "/practice?" +
-    (result?.uncertain ? "choose=1" : "skill=" + (result?.skill ?? 0)) +
-    (judge ? "&judge=1" + (change ? "&prior=" + change.after : "") : "");
   async function load(f?: File, rotate = false) {
     if (!f || busy) return;
     stop();
@@ -140,7 +156,6 @@ export default function Home() {
   function resume() {
     if (fixed) set(work.map((line, i) => (i === idx ? fix : line)));
     show(undefined);
-    score(undefined);
     hint(0);
     type("");
     success(undefined);
@@ -186,8 +201,8 @@ export default function Home() {
       {judge && (
         <Tour step={result ? 2 : 1}>
           {result ? (
-            <a className="primary" href={practice}>
-              {l("Try practice", "Practicar")} <ArrowRight />
+            <a className="primary" href="/teacher?judge=1">
+              {l("Open class report", "Abrir informe de clase")} <ArrowRight />
             </a>
           ) : (
             <button
@@ -401,7 +416,7 @@ export default function Home() {
           <section className="steps">
             <h2>{l("How it works", "Cómo funciona")}</h2>
             <div>
-              {[ScanLine, ListChecks, Target].map((I, i) => (
+              {[ScanLine, ListChecks].map((I, i) => (
                 <article className={"tint" + i} key={i}>
                   <i>
                     <I />
@@ -415,7 +430,6 @@ export default function Home() {
                             "Find the first misstep",
                             "Encuentra el primer error",
                           ),
-                          l("Practice your skill", "Practica"),
                         ][i]
                       }
                     </b>
@@ -429,10 +443,6 @@ export default function Home() {
                           l(
                             "Use guided hints to fix it yourself.",
                             "Usa pistas para corregirlo.",
-                          ),
-                          l(
-                            "Build mastery with tailored problems.",
-                            "Mejora con ejercicios personalizados.",
                           ),
                         ][i]
                       }
@@ -673,6 +683,11 @@ export default function Home() {
                     : l("Edit transcription", "Editar transcripción")}
                 </button>
               )}
+              {accounts && work.some((line) => line.trim()) && (
+                <button disabled={busy || savingCopy} onClick={() => void savePrivateCopy()}>
+                  {savingCopy ? l("Saving…", "Guardando…") : l("Save private copy", "Guardar copia privada")}
+                </button>
+              )}
               {idx === -1 && (
                 <p>
                   {l(
@@ -767,17 +782,7 @@ export default function Home() {
                   )}
                 </>
               )}
-              {fixed ? (
-                <a className="primary" href={practice}>
-                  {result.uncertain
-                    ? l(
-                        "Nice fix! Choose what to practice",
-                        "¡Bien! Elige qué practicar",
-                      )
-                    : l("Nice fix! Start practice", "¡Bien! Practicar")}{" "}
-                  <ArrowRight />
-                </a>
-              ) : (
+              {!fixed && (
                 <form
                   className="flex gap-2"
                   onSubmit={(e) => {
@@ -789,24 +794,6 @@ export default function Home() {
                         success(r.valid);
                         if (judge && r.valid && !result.uncertain)
                           tourEvent(result.skill, true);
-                        if (!change && !result.uncertain) {
-                          const start = Number(
-                            read(
-                              progressKey(scope, "mastery" + result.skill),
-                            ) ?? 0.2,
-                          );
-                          const prior =
-                              judge || !(start >= 0 && start <= 1)
-                                ? 0.2
-                                : start,
-                            after = update(prior, r.valid);
-                          score({ prior, after, ok: r.valid });
-                          if (!judge)
-                            save(
-                              progressKey(scope, "mastery" + result.skill),
-                              String(after),
-                            );
-                        }
                       },
                     );
                   }}
@@ -836,19 +823,10 @@ export default function Home() {
                 work={work}
                 scan={scan}
                 skill={result.skill}
-                judge={judge}
                 taxonomyId={result.taxonomyId}
                 uncertain={result.uncertain}
-                scope={scope}
                 passed={result.passed}
-                change={change}
               />
-              {judge && !fixed && (
-                <a className="primary mt-4" href={practice}>
-                  {l("Continue to practice", "Continuar a la práctica")}{" "}
-                  <ArrowRight />
-                </a>
-              )}
               {fixed === false && (
                 <p>
                   {l("Try again.", "Inténtalo de nuevo.")} {tr(result.hints[2])}

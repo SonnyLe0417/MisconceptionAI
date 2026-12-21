@@ -87,7 +87,7 @@ test("S-02 the streaming JSON size check runs before decoding the body", async (
 });
 
 test("S-01 origin check accepts the browser authority on the same app", () => {
-  const req = new Request("http://localhost:3281/api/practice/generate", {
+  const req = new Request("http://localhost:3281/api/diagnose", {
     headers: {
       origin: "http://127.0.0.1:3281",
       host: "127.0.0.1:3281",
@@ -106,20 +106,7 @@ test("AI-01 applies the operation instead of treating all fractions as addition"
   assert.equal(classify("23(x+11)=187", "7x-13=5").match.uncertain, true);
 });
 
-test("R-02 protocol validation rejects successful bodies with missing exercise data", () => {
-  assert.equal(
-    responses["practice/generate"].safeParse({ n: 4, tier: "standard" })
-      .success,
-    false,
-  );
-  assert.equal(
-    responses["practice/generate"].safeParse({
-      n: 4,
-      tier: "standard",
-      latex: "1+2",
-    }).success,
-    true,
-  );
+test("R-02 protocol validation rejects successful bodies with missing report data", () => {
   assert.equal(
     responses["teacher/analytics"].safeParse({ rank: [{ skill: 32 }] }).success,
     false,

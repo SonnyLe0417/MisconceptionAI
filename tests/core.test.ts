@@ -39,33 +39,12 @@ test("mastery and feedback", () => {
         assert.ok(Number.isFinite(problem(i, p, n)[1]));
   });
 });
-import { numeric, close } from "../lib/math";
-import { analogous, checkSteps } from "../lib/practice";
-import { level } from "../lib/bkt";
+import { numeric } from "../lib/math";
 test("toolbar notation and malformed input", () => {
   assert.equal(numeric("(6)/(3)+√(9)+2^(3)"), 13);
   assert.equal(numeric("-.5"), -0.5);
   for (const s of ["", "1/0", "()", "x", "√(-1)", "5±2", "1 2"])
     assert.throws(() => numeric(s));
-});
-test("scratchpad isolates only the earliest error and preserves row numbers", async () => {
-  assert.equal(await checkSteps(0, 0.2, 0, ["2(x+2)", "2x+2", "0"]), 1);
-  assert.equal(await checkSteps(0, 0.2, 0, ["", "2*2", "2+2"]), -1);
-  assert.equal(await checkSteps(0, 0.2, 0, ["", "", "2+1"]), 2);
-});
-test("worked examples differ in prompt and answer across all variants", () => {
-  for (const p of [0.2, 0.55, 0.82, 0.96])
-    for (const i of skills.keys())
-      for (let n = 0; n < 20; n++) {
-        const [prompt, target] = problem(i, p, n);
-        const example = analogous(i, p, n);
-        assert.notEqual(example.prompt, prompt);
-        const pair = Array.from({ length: 20 }, (_, k) =>
-          problem(i, p, k),
-        ).find(([s]) => s === example.prompt);
-        assert.ok(pair && !close(pair[1], target));
-      }
-  assert.equal(level(0.85), "mastered");
 });
 import { checkGuidance } from "../lib/safety";
 import { spanish } from "../lib/spanish";
@@ -82,31 +61,6 @@ test("all bilingual feedback passes the allowlist and altered guidance is blocke
     );
   });
   assert.equal(ids.size, skills.length);
-});
-import { practiceSkills, practiceSpanish, topics } from "../lib/catalog";
-import katex from "katex";
-test("topic groups cover all skills with bilingual guidance and distinct worked examples", () => {
-  assert.deepEqual(
-    topics.flatMap((t) => t.ids).sort((a, b) => a - b),
-    Array.from(practiceSkills.keys()),
-  );
-  for (let id = 17; id < practiceSkills.length; id++) {
-    assert.equal(practiceSpanish[id].length, practiceSkills[id].length);
-    for (const p of [0.2, 0.5, 0.9]) {
-      const variants = Array.from({ length: 20 }, (_, n) => problem(id, p, n));
-      assert.ok(new Set(variants.map((row) => row[0])).size >= 5);
-      for (const [n, [latex, value]] of variants.entries()) {
-        assert.ok(Number.isFinite(value));
-        const example = analogous(id, p, n);
-        assert.notEqual(latex, example.prompt);
-        const other = variants.find((row) => row[0] === example.prompt);
-        assert.ok(other && !close(other[1], value));
-        for (const s of [latex, ...example.steps])
-          katex.renderToString(s, { throwOnError: true });
-        assert.ok(close(numeric(example.steps.at(-1)!), other[1]));
-      }
-    }
-  }
 });
 import { evaluate } from "../lib/evaluation";
 test("demo evaluation includes valid controls and flags ambiguous patterns", async () => {

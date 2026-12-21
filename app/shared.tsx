@@ -3,7 +3,6 @@ import { useState, useEffect, createContext, useContext, useRef } from "react";
 import {
   ScanLine,
   ChartNoAxesColumn,
-  BookOpen,
   ChevronDown,
   Layers,
   Users,
@@ -14,7 +13,6 @@ import { usePathname } from "next/navigation";
 import { tourEvent } from "../lib/tourEvent";
 import { read, save } from "../lib/device";
 export { MathLine } from "./MathRenderer";
-import type { Attempt, Task } from "../lib/practice";
 import type { analytics } from "../lib/db";
 import { classroomSession, responses } from "../lib/responses";
 import type { Report } from "../lib/evaluation";
@@ -37,8 +35,6 @@ type Responses = {
     hints: string[];
   };
   "verify-step": { valid: boolean };
-  "practice/generate": Omit<Task, "start">;
-  "practice/submit": Attempt;
   "teacher/analytics": Awaited<ReturnType<typeof analytics>>;
   "teacher/warmup": { items: { latex: string; question: string }[] };
 };
@@ -48,6 +44,7 @@ export const Room = createContext({
   judge: false,
   ready: false,
   scope: "demo",
+  accounts: false,
 });
 export function Shell({ children }: { children: React.ReactNode }) {
   const path = usePathname(),
@@ -113,6 +110,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           demo: !session.member || !session.connected || judge,
           judge,
           scope: judge ? "judge" : (session.member?.scope ?? "demo"),
+          accounts: !judge && Boolean(session.accounts),
           ready,
         }}
       >
@@ -170,32 +168,32 @@ export function Shell({ children }: { children: React.ReactNode }) {
               Misconception<span>AI</span>
             </a>
             <nav aria-label={l("Main", "Principal")}>
-              {["Workspace", "Practice", "Teacher", "Impact"].map(
+              {["Workspace", "Classroom", "Impact"].map(
                 (label, i) => {
                   const Icon = [
                       ScanLine,
-                      BookOpen,
                       ChartNoAxesColumn,
                       ShieldCheck,
                     ][i],
-                    href = ["/", "/practice", "/teacher", "/impact"][i];
+                    href = ["/", judge ? "/teacher?judge=1" : "/classroom", "/impact"][i];
+                  const active = path === href || (i === 1 && path === "/teacher");
                   return (
                     <a
                       key={label}
                       href={href}
-                      aria-current={path === href ? "page" : undefined}
-                      className={path === href ? "active" : ""}
+                      aria-current={active ? "page" : undefined}
+                      className={active ? "active" : ""}
                     >
                       <Icon />
                       {es
-                        ? ["Inicio", "Práctica", "Docente", "Impacto"][i]
+                        ? ["Inicio", "Clase", "Impacto"][i]
                         : label}
                     </a>
                   );
                 },
               )}
             </nav>
-            <div className="relative">
+            {!session.accounts && <div className="relative">
               <button
                 className="room"
                 aria-expanded={open}
@@ -268,7 +266,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
                   )}
                 </form>
               )}
-            </div>
+            </div>}
           </div>
         </header>
         <main id="content" className="wrap">
@@ -286,7 +284,7 @@ export function isJudge() {
 }
 export function useApi() {
   const { es, l } = useLanguage();
-  const { code, demo, judge, scope, ready } = useContext(Room),
+  const { code, demo, judge, scope, ready, accounts } = useContext(Room),
     [busy, set] = useState(false),
     [error, warn] = useState("");
   const latest = useRef(0),
@@ -308,8 +306,6 @@ export function useApi() {
       "Isolating the misconception…",
     ],
     "verify-step": ["Checking your revision…"],
-    "practice/generate": ["Preparing your next problem…"],
-    "practice/submit": ["Checking your reasoning…", "Reviewing your steps…"],
     "teacher/analytics": ["Gathering class totals…", "Preparing charts…"],
     "teacher/warmup": ["Building a warm-up…"],
   };
@@ -320,9 +316,7 @@ export function useApi() {
     done: (r: Responses[K]) => void,
   ) {
     const writes =
-      path === "diagnose" ||
-      path === "verify-step" ||
-      path === "practice/submit";
+      path === "diagnose" || path === "verify-step";
     if (writes && activeSubmission.current) return;
     if (writes) activeSubmission.current = true;
     const version = ++latest.current;
@@ -378,6 +372,7 @@ export function useApi() {
   return {
     code,
     scope,
+    accounts,
     ready,
     demo,
     judge,
@@ -399,8 +394,6 @@ export function useApi() {
                       "Clasificando el error…",
                     ][phase],
                     "verify-step": "Comprobando tu cambio…",
-                    "practice/generate": "Preparando el ejercicio…",
-                    "practice/submit": "Revisando tu trabajo…",
                     "teacher/analytics": "Preparando gráficos…",
                     "teacher/warmup": "Preparando la actividad…",
                   } as Record<string, string>

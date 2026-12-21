@@ -3,7 +3,6 @@ import { mkdirSync, writeFileSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
-import { problem } from "../lib/math.ts";
 const url = process.argv[2] || "http://localhost:3250";
 const folder = mkdtempSync(join(tmpdir(), "mis-demo-"));
 console.log(folder);
@@ -104,29 +103,15 @@ try {
     ["main > section.card"],
   );
   await p.getByText("English", { exact: true }).click();
-  const generation = p.waitForResponse((r) =>
-    r.url().endsWith("/api/practice/generate"),
-  );
-  await p.locator(".tourActions a").click();
-  const generated = await generation;
-  const { skill, p: prior } = generated.request().postDataJSON();
-  const { n } = await generated.json();
-  const input = p.getByLabel("Your answer");
-  await input.waitFor();
+  await p.getByLabel("Fix Step 2").fill("2x+6=14");
+  await p.getByRole("button", { name: "Check fix", exact: true }).click();
+  await p.getByText("You corrected step 2", { exact: true }).waitFor();
   await shot(
-    "One skill at a time",
-    "The same idea appears with new numbers. The student can use symbols, a scratchpad or a keyboard to show their thinking.",
-    [".problem"],
+    "Verify a correction",
+    "The student revises the first wrong step. The checker verifies the revision and leaves later steps available for review.",
+    [".good"],
   );
-  await input.fill(String(problem(skill, prior, n)[1]));
-  await input.press("Enter");
-  await p.locator(".delta").waitFor();
-  await shot(
-    "What changed",
-    "After a correct attempt, Bayesian knowledge tracing updates the skill estimate. A single success still leaves room for practice.",
-    [".mastery", ".bkt"],
-  );
-  await p.getByText("Class report", { exact: true }).click();
+  await p.getByRole("link", { name: "Open class report" }).click();
   await p.locator(".actionCard").waitFor();
   await shot(
     "A teacher’s view",

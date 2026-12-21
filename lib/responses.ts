@@ -13,6 +13,7 @@ export const classroomSession = z.object({
     })
     .nullable(),
   connected: z.boolean(),
+  accounts: z.boolean().optional(),
 });
 export const responses = {
   evaluate: z.object({
@@ -60,20 +61,6 @@ export const responses = {
     hints: z.array(line).length(3),
   }),
   "verify-step": z.object({ valid: z.boolean() }),
-  "practice/generate": z.object({
-    n: z.int().min(0).max(9999),
-    latex: line,
-    tier: z.enum(["scaffolded", "standard", "challenge"]),
-  }),
-  "practice/submit": z.object({
-    ok: z.boolean(),
-    index: z.int().min(-1).max(2),
-    p: fraction,
-    feedback: line,
-    example: z
-      .object({ prompt: line, steps: z.array(line).max(10), trap: line })
-      .optional(),
-  }),
   "teacher/analytics": z.object({
     sampleEvent: z.object({ skill, resolved: z.boolean() }).nullable(),
     temporary: z.boolean(),

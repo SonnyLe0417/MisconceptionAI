@@ -1,0 +1,75 @@
+.learning {
+  display: grid;
+  gap: 1rem;
+}
+.learning-heading,
+.learning-list li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .75rem 1rem;
+}
+.learning-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.55fr);
+  align-items: start;
+  gap: 1rem;
+}
+.learning-stack, .learning-fields, .learning-list {
+  display: grid;
+  gap: .75rem;
+}
+.learning-panel {
+  min-width: 0;
+  padding: clamp(1rem, 3vw, 1.65rem);
+  overflow-wrap: anywhere;
+}
+.learning-panel h2, .learning-panel h3, .learning-panel p {
+  margin-block: 0 .55rem;
+}
+.learning-fields {
+  margin: .65rem 0;
+  justify-items: start;
+}
+.learning-fields label, label.learning-fields {
+  width: 100%;
+  display: grid;
+  gap: .3rem;
+}
+.learning-fields :is(input, textarea, select) {
+  width: 100%;
+  min-width: 0;
+}
+.learning-lines {
+  white-space: pre-wrap;
+}
+.learning-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem 1rem;
+}
+.learning-list {
+  padding: 0;
+  list-style: none;
+}
+.learning-submission {
+  border-top: 1px solid #dbe2ed;
+  padding-block: .55rem;
+}
+.learning-code {
+  font-family: monospace;
+  overflow-wrap: anywhere;
+}
+.learning-error {
+  border: 1px solid currentColor;
+  color: #a32626;
+  padding: .75rem;
+  border-radius: .6rem;
+}
+.contrast .learning-error {
+  color: inherit;
+}
+@media (max-width: 730px) {
+  .learning-grid { grid-template-columns: minmax(0, 1fr); }
+}

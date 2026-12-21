@@ -15,30 +15,3 @@ export function save(key: string, value: string) {
     return false;
   }
 }
-
-export const progressKey = (scope: string, key: string) =>
-  scope === "demo" ? key : "classroom/" + scope + "/" + key;
-
-export function readDraft(key: string): unknown {
-  try {
-    const record = JSON.parse(sessionStorage.getItem(key) || "null");
-    if (
-      record &&
-      Number.isFinite(record.time) &&
-      Date.now() - record.time < 2 * 60 * 60 * 1000
-    )
-      return record.value;
-    sessionStorage.removeItem(key);
-  } catch {}
-  return null;
-}
-export function saveDraft(key: string, value: unknown) {
-  try {
-    if (value === null) sessionStorage.removeItem(key);
-    else
-      sessionStorage.setItem(key, JSON.stringify({ value, time: Date.now() }));
-    return true;
-  } catch {
-    return false;
-  }
-}

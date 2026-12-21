@@ -1,0 +1,34 @@
+{
+  "$schema": "https://supabase.com/schemas/config/v1.json",
+  "project_id": "misconception-learning",
+  "api": { "enabled": true, "port": 54381, "schemas": ["public"], "auto_expose_new_tables": false },
+  "db": { "port": 54382, "shadow_port": 54380, "major_version": 17, "seed": { "enabled": false } },
+  "studio": { "enabled": false },
+  "local_smtp": { "enabled": true, "port": 54384 },
+  "storage": { "enabled": false },
+  "realtime": { "enabled": false },
+  "analytics": { "enabled": false },
+  "auth": {
+    "enabled": true,
+    "site_url": "http://127.0.0.1:3331",
+    "enable_signup": true,
+    "minimum_password_length": 10,
+    "email": {
+      "enabled": true,
+      "enable_confirmations": true,
+      "otp_length": 6,
+      "otp_expiry": 600,
+      "max_frequency": "1s",
+      "template": {
+        "confirmation": {
+          "subject": "Verify your MisconceptionAI account",
+          "content_path": "./supabase/templates/confirmation.html"
+        },
+        "recovery": {
+          "subject": "Reset your MisconceptionAI password",
+          "content_path": "./supabase/templates/recovery.html"
+        }
+      }
+    }
+  }
+}

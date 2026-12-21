@@ -6,7 +6,7 @@ import { Shell } from "./shared";
 export const metadata = {
   title: "MisconceptionAI | Find the first math misstep",
   description:
-    "Check a student’s reasoning one step at a time, practice the skill, and turn shared misconceptions into classroom warm-ups. Try the bilingual guided demo.",
+    "Check a student’s reasoning one step at a time and turn shared misconceptions into classroom warm-ups. Try the bilingual guided demo.",
 };
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (

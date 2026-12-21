@@ -20,6 +20,8 @@
     "@fontsource-variable/dm-sans": "^5.3.1",
     "@fontsource/caveat": "^5.3.1",
     "@prisma/client": "^6.19.3",
+    "@supabase/ssr": "0.8.0",
+    "@supabase/supabase-js": "2.90.1",
     "@tailwindcss/postcss": "^4.3.5",
     "@types/katex": "^0.16.8",
     "@types/node": "^26.6.12",

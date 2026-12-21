@@ -1,0 +1,185 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import { setTimeout as wait } from "node:timers/promises";
+import { chromium, request } from "playwright";
+
+const base = process.env.CLASSROOM_TEST_URL || "http://127.0.0.1:3331";
+const mail = process.env.CLASSROOM_TEST_MAIL || "http://127.0.0.1:54384";
+for (const url of [base, mail]) {
+  assert.equal(new URL(url).hostname, "127.0.0.1", "This test requires a disposable loopback Supabase stack.");
+}
+const tag = randomUUID().slice(0, 8);
+const password = "Fixture-password-41";
+const replacement = "Fixture-password-42";
+const contexts = [];
+async function context() {
+  const client = await request.newContext({ baseURL: base, extraHTTPHeaders: { Origin: base } });
+  contexts.push(client);
+  return client;
+}
+async function call(client, action, data = {}, status = 200) {
+  const response = await client.post("/api/learn?action=" + action, { data });
+  const body = await response.json();
+  assert.equal(response.status(), status, action + " expected " + status + " · " + JSON.stringify(body));
+  return body;
+}
+async function session(client) {
+  return (await client.get("/api/learn")).json();
+}
+async function emailCode(email, subject, previous) {
+  for (let i = 0; i < 30; i++) {
+    const data = await fetch(mail + "/api/v1/messages").then((response) => response.json());
+    const found = data.messages.find((message) => message.ID !== previous &&
+      message.Subject.includes(subject) && message.To.some((to) => to.Address === email));
+    if (found) {
+      const message = await fetch(mail + "/api/v1/message/" + found.ID).then((response) => response.json());
+      const code = (message.HTML || message.Text).match(/\b\d{6}\b/)?.[0];
+      assert.ok(code, "Email contains a six-digit code");
+      return { id: found.ID, code };
+    }
+    await wait(350);
+  }
+  assert.fail("A local verification or recovery email was not delivered");
+}
+
+async function account(prefix, role, exerciseResend = false) {
+  const client = await context();
+  const email = `${prefix.toLowerCase()}-${tag}@example.com`;
+  await call(client, "signup", { email, password });
+  assert.equal((await session(client)).signedIn, false);
+  await call(client, "signin", { email, password }, 401);
+  await call(client, "onboard", { role, name: prefix }, 401);
+  let message = await emailCode(email, "Verify");
+  if (exerciseResend) {
+    await wait(1350);
+    await call(client, "resend", { email });
+    message = await emailCode(email, "Verify", message.id);
+  }
+  await call(client, "verify", { email, code: message.code });
+  await call(client, "onboard", { role, name: prefix });
+  assert.equal((await session(client)).profile.role, role);
+  return { client, email };
+}
+
+let browser;
+try {
+  const guest = await context();
+  assert.equal((await session(guest)).registration, true);
+  await call(guest, "list", {}, 401);
+  assert.equal((await guest.post("/api/diagnose", { data: { classCode: "DEMO", work: ["2+3", "6"] } })).status(), 200);
+  const teacher = await account("Teacher-A", "teacher");
+  const outsider = await account("Teacher-B", "teacher");
+  const student = await account("Student-A", "student", true);
+  await call(student.client, "rename", { name: "Verified student" });
+  assert.equal((await session(student.client)).profile.name, "Verified student");
+  await call(student.client, "onboard", { name: "Attempted role edit", role: "teacher" });
+  assert.equal((await session(student.client)).profile.role, "student");
+  const room = await call(teacher.client, "create-room", { name: "Algebra", description: "Verified workflow" });
+  const extra = await call(teacher.client, "create-room", { name: "Second class", description: "" });
+  assert.equal((await call(student.client, "join", { code: room.code })).id, room.id);
+  await call(student.client, "join", { code: room.code });
+  await call(student.client, "join", { code: extra.code });
+  assert.equal((await call(student.client, "list")).rooms.length, 2);
+  await call(outsider.client, "room", { id: room.id }, 403);
+  const assignment = await call(teacher.client, "assignment-create", { id: room.id, title: "Algebra worksheet", instructions: "Show each step.", due: "2030-12-01" });
+  await call(student.client, "assignment-start", assignment, 403);
+  await call(teacher.client, "assignment-state", { ...assignment, state: "published" });
+  await call(teacher.client, "attachment-set", { ...assignment, name: "worksheet.pdf", mime: "application/pdf", content: Buffer.from("%PDF-1.7 fixture").toString("base64") });
+  assert.equal((await student.client.get("/api/learn?attachment=" + assignment.id)).status(), 200);
+  assert.equal((await outsider.client.get("/api/learn?attachment=" + assignment.id)).status(), 403);
+  const draft = await call(student.client, "assignment-start", assignment);
+  const lines = ["3(x+4)=21", "3x+4=21"];
+  await call(student.client, "save", { ...draft, lines, revision: 0 });
+  const fix = await call(student.client, "correct", { ...draft, lines, fix: "3x+12=21" });
+  assert.equal(fix.valid, true);
+  const secondDevice = await context();
+  await call(secondDevice, "signin", { email: student.email, password });
+  assert.deepEqual((await call(secondDevice, "work", draft)).work.lines, lines);
+  assert.equal((await call(secondDevice, "list")).progress[0].verified, 1);
+  const cookieState = await secondDevice.storageState();
+  const authCookies = cookieState.cookies.filter((item) => /^misconception_auth(?:\.\d+)?$/.test(item.name));
+  const combined = authCookies.sort((a, b) => a.name.localeCompare(b.name)).map((item) => item.value).join("");
+  assert.ok(combined.startsWith("base64-"), "Local SSR auth session cookie is available");
+  const expired = JSON.parse(Buffer.from(combined.slice(7), "base64url").toString("utf8"));
+  expired.expires_at = Math.floor(Date.now() / 1000) - 3600;
+  expired.refresh_token = "expired-local-fixture";
+  const expiredClient = await request.newContext({
+    baseURL: base,
+    storageState: {
+      origins: [],
+      cookies: [{ ...authCookies[0], name: "misconception_auth", value: "base64-" + Buffer.from(JSON.stringify(expired)).toString("base64url") }],
+    },
+  });
+  contexts.push(expiredClient);
+  await call(expiredClient, "list", {}, 401);
+  assert.deepEqual((await call(teacher.client, "assignment-submissions", assignment)).submissions, []);
+  const turnIn = { ...draft, lines, revision: 1, retry: randomUUID() };
+  await call(secondDevice, "submit", turnIn);
+  await call(secondDevice, "submit", turnIn);
+  const submissions = await call(teacher.client, "assignment-submissions", assignment);
+  assert.equal(submissions.submissions[0].versions.length, 1);
+  await call(teacher.client, "assignment-review", { ...assignment, work: draft.id, version: 1, status: "Needs Revision", feedback: "Distribute to both terms." });
+  await call(secondDevice, "submit", { ...draft, lines: ["3(x+4)=21", "3x+12=21"], revision: 2, retry: randomUUID() });
+  await call(teacher.client, "assignment-review", { ...assignment, work: draft.id, version: 2, status: "Reviewed", feedback: "" });
+  assert.equal((await call(teacher.client, "assignment-submissions", assignment)).submissions[0].versions.length, 2);
+  await call(teacher.client, "archive", { id: room.id, archived: true });
+  assert.equal((await call(student.client, "work", draft)).readOnly, true);
+  await call(teacher.client, "archive", { id: room.id, archived: false });
+  await call(teacher.client, "remove", { id: room.id, student: (await session(student.client)).profile.id });
+  await call(student.client, "work", draft, 403);
+  await call(student.client, "leave", { id: extra.id });
+  const privateWork = await call(student.client, "independent", { title: "Private notes", lines });
+  await call(teacher.client, "work", privateWork, 403);
+  await call(student.client, "password", { password, nextPassword: replacement });
+  await call(student.client, "signout");
+  await call(student.client, "list", {}, 401);
+  await call(student.client, "recover", { email: student.email });
+  const recovery = await emailCode(student.email, "Reset");
+  await call(student.client, "reset", { email: student.email, code: recovery.code, password });
+  await call(student.client, "signin", { email: student.email, password });
+  assert.ok((await call(student.client, "work", privateWork)).work.id);
+
+  if (process.env.CLASSROOM_TEST_EXPIRE_CODES === "1") {
+    const expired = await context();
+    const email = `expired-${tag}@example.com`;
+    await call(expired, "signup", { email, password });
+    const stale = await emailCode(email, "Verify");
+    execFileSync("docker", ["exec", "-i", "supabase_db_misconception-learning", "psql", "-U", "postgres",
+      "-v", "ON_ERROR_STOP=1", "-v", "student_email=" + email], {
+      input: "update auth.users set confirmation_sent_at=now()-interval '2 hours' where email=:'student_email';\n",
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+    await call(expired, "verify", { email, code: stale.code }, 400);
+  }
+
+  browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await page.goto(base + "/classroom");
+  await page.getByLabel("Email", { exact: true }).fill(student.email);
+  await page.getByLabel("Password", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.getByRole("button", { name: "Private notes", exact: true }).click();
+  await page.getByLabel("Your steps").waitFor();
+  assert.equal(await page.getByLabel("Your steps").inputValue(), lines.join("\n"));
+  await page.goto(base);
+  await page.getByRole("button", { name: "Type steps", exact: true }).click();
+  await page.getByLabel("Step 1", { exact: true }).fill("3+4");
+  await page.getByLabel("Step 2", { exact: true }).fill("7");
+  await page.getByRole("button", { name: "Save private copy" }).click();
+  await page.getByLabel("Your steps").waitFor();
+  assert.equal(await page.getByLabel("Your steps").inputValue(), "3+4\n7");
+  await page.goto(base + "/?judge=1");
+  await page.getByRole("button", { name: "Check sample" }).click();
+  await page.getByRole("link", { name: "Open class report" }).click();
+  await page.getByText(/synthetic class data|sample diagnosis/i).first().waitFor();
+  assert.deepEqual((await call(student.client, "work", privateWork)).work.lines, lines);
+  await call(student.client, "delete", { password, confirmation: "DELETE" });
+  await call(secondDevice, "list", {}, 401);
+  await call(teacher.client, "delete", { password, confirmation: "DELETE" });
+  await call(outsider.client, "delete", { password, confirmation: "DELETE" });
+  console.log("PASS real local Auth, Mailpit codes, scoped classrooms and attachments, versions, progress sync, delete and Judge browser isolation");
+} finally {
+  if (browser) await browser.close();
+  await Promise.all(contexts.map((client) => client.dispose()));
+}

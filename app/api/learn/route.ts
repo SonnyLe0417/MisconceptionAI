@@ -1,0 +1,259 @@
+import { createHash, randomBytes } from "node:crypto";
+import { z } from "zod";
+import { ApiError, readJson, sameOrigin } from "../../../lib/access";
+import { MathInputError, previewMath } from "../../../lib/expression";
+import { authClient, learningAdmin, learningCommand, learningConfigured } from "../../../lib/learning-server";
+import { DemoProvider } from "../../../lib/provider";
+
+const json = (data: unknown, status = 200) =>
+  Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
+const id = z.uuid();
+const email = z.email().max(254).transform((s) => s.toLowerCase());
+const password = z.string().min(1).max(72);
+const newPassword = password.min(10);
+const code = z.string().trim().regex(/^\d{6,10}$/);
+const name = z.string().trim().min(1).max(80);
+const role = z.enum(["teacher", "student"]);
+const roomDetails = { name, description: z.string().trim().max(1000) };
+const assignmentDetails = {
+  title: z.string().trim().min(1).max(120),
+  instructions: z.string().trim().max(8000),
+  due: z.iso.date().nullable(),
+};
+const lines = z.array(z.string().trim().min(1).max(200)).max(20);
+const work = { id, lines, revision: z.int().min(0).max(2147483646) };
+const schemas = {
+  signup: z.strictObject({ email, password: newPassword }),
+  signin: z.strictObject({ email, password }),
+  verify: z.strictObject({ email, code }),
+  resend: z.strictObject({ email }),
+  recover: z.strictObject({ email }),
+  reset: z.strictObject({ email, code, password: newPassword }),
+  password: z.strictObject({ password, nextPassword: newPassword }),
+  delete: z.strictObject({ password, confirmation: z.literal("DELETE") }),
+  signout: z.strictObject({}),
+  onboard: z.strictObject({ name, role }),
+  rename: z.strictObject({ name }),
+  list: z.strictObject({}),
+  room: z.strictObject({ id }),
+  "create-room": z.strictObject(roomDetails),
+  "edit-room": z.strictObject({ id, ...roomDetails }),
+  archive: z.strictObject({ id, archived: z.boolean() }),
+  code: z.strictObject({ id, enabled: z.boolean() }),
+  join: z.strictObject({ code: z.string().trim().toUpperCase().regex(/^[0-9A-F]{18}$/) }),
+  leave: z.strictObject({ id }),
+  remove: z.strictObject({ id, student: id }),
+  "assignment-create": z.strictObject({ id, ...assignmentDetails }),
+  "assignment-edit": z.strictObject({ id, ...assignmentDetails }),
+  "assignment-state": z.strictObject({ id, state: z.enum(["published", "unpublished", "archived"]) }),
+  "assignment-start": z.strictObject({ id }),
+  "assignment-submissions": z.strictObject({ id }),
+  "assignment-review": z.strictObject({
+    id, work: id, version: z.int().positive(), status: z.enum(["Reviewed", "Needs Revision"]),
+    feedback: z.string().trim().max(2000),
+  }).refine((v) => v.status !== "Needs Revision" || v.feedback.length > 0),
+  "attachment-set": z.union([
+    z.strictObject({ id, content: z.null() }),
+    z.strictObject({
+      id, name: z.string().trim().min(1).max(160),
+      mime: z.enum(["application/pdf", "image/png", "image/jpeg"]),
+      content: z.string().min(12).max(2666668).regex(/^[a-zA-Z0-9+/]+={0,2}$/),
+    }),
+  ]),
+  independent: z.strictObject({ title: name, lines: lines.optional() }),
+  work: z.strictObject({ id }),
+  save: z.strictObject(work),
+  submit: z.strictObject({ ...work, lines: lines.min(1), retry: id }),
+  inspect: z.strictObject({ id, lines: lines.min(1) }),
+  correct: z.strictObject({ id, lines: lines.min(1), fix: z.string().trim().min(1).max(200) }),
+};
+const digest = (value: string) => createHash("sha256").update(value).digest("hex");
+const tutor = new DemoProvider();
+
+function fail(error: unknown) {
+  if (error instanceof ApiError) return json({ error: error.message }, error.status);
+  if (error instanceof MathInputError) return json({ error: error.message }, 422);
+  return json({ error: "Something went wrong. Try again." }, 503);
+}
+
+function validateFile(body: z.infer<typeof schemas["attachment-set"]>) {
+  if (!body.content) return;
+  const bytes = Buffer.from(body.content, "base64");
+  const signature = {
+    "application/pdf": "255044462d",
+    "image/png": "89504e470d0a1a0a",
+    "image/jpeg": "ffd8ff",
+  }[body.mime];
+  if (bytes.length > 2_000_000 || !bytes.subarray(0, signature.length / 2).toString("hex").startsWith(signature))
+    throw new ApiError(400, "Choose a PDF, PNG, or JPEG under 2 MB.");
+}
+
+async function confirmedUser(supabase: Awaited<ReturnType<typeof authClient>>) {
+  const { data } = await supabase.auth.getUser();
+  if (!data.user?.email_confirmed_at) throw new ApiError(401, "Sign in with a verified email to continue.");
+  return data.user;
+}
+
+export async function GET(request: Request) {
+  try {
+    const attachment = new URL(request.url).searchParams.get("attachment");
+    const registration = process.env.ENABLE_CLASSROOM_REGISTRATION === "true";
+    if (!learningConfigured()) {
+      if (attachment) throw new ApiError(404, "The attachment is unavailable.");
+      return json({ configured: false, registration: false });
+    }
+    const supabase = await authClient(request);
+    if (attachment) {
+      const key = id.safeParse(attachment);
+      if (!key.success) throw new ApiError(404, "The attachment is unavailable.");
+      const user = await confirmedUser(supabase);
+      const file = await learningCommand(user.id, "attachment", { id: key.data });
+      return new Response(new Uint8Array(Buffer.from(file.content, "base64")), {
+        headers: {
+          "Content-Type": file.mime,
+          "Content-Disposition": "attachment; filename*=UTF-8''" + encodeURIComponent(file.name.replace(/['()*]/g, "_")),
+          "X-Content-Type-Options": "nosniff",
+          "Cache-Control": "no-store",
+        },
+      });
+    }
+    const { data, error } = await supabase.auth.getUser();
+    if (error && error.status !== 401 && error.status !== 403 && error.name !== "AuthSessionMissingError")
+      throw new ApiError(503, "Sign-in service is temporarily unavailable.");
+    const user = data.user?.email_confirmed_at ? data.user : null;
+    const result = user ? await learningCommand(user.id, "profile") : null;
+    return json({ configured: true, registration, signedIn: !!user, profile: result?.profile ?? null });
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+async function readAction<K extends keyof typeof schemas>(payload: unknown, action: K): Promise<z.infer<(typeof schemas)[K]>> {
+  const parsed = schemas[action].safeParse(payload);
+  if (!parsed.success) throw new ApiError(400, "Check the highlighted form details and try again.");
+  return parsed.data as z.infer<(typeof schemas)[K]>;
+}
+
+export async function POST(request: Request) {
+  try {
+    sameOrigin(request);
+    const actionValue = new URL(request.url).searchParams.get("action");
+    if (!actionValue || !Object.hasOwn(schemas, actionValue)) throw new ApiError(404, "Action unavailable.");
+    const action = actionValue as keyof typeof schemas;
+    const payload = await readJson(request, action === "attachment-set" ? 2_680_000 : 32_768);
+    const supabase = await authClient(request);
+    if (action === "signup" || action === "resend") {
+      if (process.env.ENABLE_CLASSROOM_REGISTRATION !== "true") throw new ApiError(403, "Public registration is closed.");
+      if (action === "signup") {
+        const credentials = await readAction(payload, action);
+        const { data, error } = await supabase.auth.signUp(credentials);
+        if (data.session) {
+          await supabase.auth.signOut({ scope: "local" });
+          throw new ApiError(503, "Email verification must be enabled for signup.");
+        }
+        if (error) throw new ApiError(error.status === 429 ? 429 : 400, "Could not send a code. Check your email or try again later.");
+      } else {
+        const body = await readAction(payload, action);
+        const { error } = await supabase.auth.resend({ type: "signup", ...body });
+        if (error) throw new ApiError(error.status === 429 ? 429 : 400, "Could not resend the code. Try again later.");
+      }
+      return json({ ok: true });
+    }
+    if (action === "signin") {
+      const { error } = await supabase.auth.signInWithPassword(await readAction(payload, action));
+      if (error) throw new ApiError(error.status === 429 ? 429 : 401, error.code === "email_not_confirmed" ?
+        "Verify your email with the code sent to you." : "Sign-in failed. Check your email and password.");
+      return json({ ok: true });
+    }
+    if (action === "verify" || action === "reset") {
+      const body = await readAction(payload, action);
+      const { error } = await supabase.auth.verifyOtp({ email: body.email, token: body.code, type: action === "reset" ? "recovery" : "email" });
+      if (error) throw new ApiError(error.status === 429 ? 429 : 400, "The code is invalid or expired. Request a new code.");
+      if (action === "reset") {
+        const reset = await readAction(payload, action);
+        const { error: updateError } = await supabase.auth.updateUser({ password: reset.password });
+        await supabase.auth.signOut({ scope: "global" });
+        if (updateError) throw new ApiError(400, "The password was not reset. Request another recovery code.");
+      }
+      return json({ ok: true });
+    }
+    if (action === "recover") {
+      const body = await readAction(payload, action);
+      const { error } = await supabase.auth.resetPasswordForEmail(body.email);
+      if (error && error.status === 429) throw new ApiError(429, "Wait before requesting another recovery code.");
+      if (error && (error.status ?? 500) >= 500) throw new ApiError(503, "Recovery email is temporarily unavailable.");
+      return json({ ok: true });
+    }
+    if (action === "signout") {
+      await readAction(payload, action);
+      const { error } = await supabase.auth.signOut({ scope: "local" });
+      if (error && error.name !== "AuthSessionMissingError") throw new ApiError(503, "Could not sign out. Try again.");
+      return json({ ok: true });
+    }
+    const user = await confirmedUser(supabase);
+    if (action === "password" || action === "delete") {
+      const body = await readAction(payload, action);
+      if (!user.email) throw new ApiError(403, "An email account is required.");
+      // Validate the current password without replacing the browser session.
+      const check = await learningAdmin().auth.signInWithPassword({ email: user.email, password: body.password });
+      if (check.error || check.data.user?.id !== user.id) throw new ApiError(403, "The current password is incorrect.");
+      const token = check.data.session?.access_token;
+      if (token) await learningAdmin().auth.admin.signOut(token, "local");
+      if (action === "password") {
+        const change = await readAction(payload, action);
+        const { error } = await supabase.auth.updateUser({ password: change.nextPassword });
+        if (error) throw new ApiError(400, "Could not change the password. Choose a different password and try again.");
+      } else {
+        // A verified account may delete itself even before choosing a role.
+        const { profile } = await learningCommand(user.id, "profile");
+        if (profile) await learningCommand(user.id, "begin-delete");
+        const { error } = await learningAdmin().auth.admin.deleteUser(user.id);
+        if (error) throw new ApiError(503, "Account cleanup did not finish. Retry deletion to complete it.");
+        await supabase.auth.signOut({ scope: "local" });
+      }
+      return json({ ok: true });
+    }
+
+    if (action === "create-room" || action === "code") {
+      const body = await readAction(payload, action);
+      const rawCode = action === "create-room" || ("enabled" in body && body.enabled) ?
+        randomBytes(9).toString("hex").toUpperCase() : null;
+      return json({ ...(await learningCommand(user.id, action, { ...body, digest: rawCode && digest(rawCode) })), code: rawCode });
+    }
+    if (action === "join") {
+      const body = await readAction(payload, action);
+      return json(await learningCommand(user.id, action, { digest: digest(body.code) }));
+    }
+    if (action === "attachment-set") {
+      const body = await readAction(payload, action);
+      validateFile(body);
+      return json(await learningCommand(user.id, action, body));
+    }
+    if (action === "inspect" || action === "correct" || action === "submit") {
+      const body = await readAction(payload, action);
+      const context = await learningCommand(user.id, "work", { id: body.id });
+      if (context.readOnly) throw new ApiError(409, "This worksheet is not accepting changes.");
+      if (action === "inspect") return json(await tutor.inspect(body.lines));
+      if (action === "submit") {
+        const diagnosis = await tutor.inspect(body.lines).catch((error: unknown) => {
+          if (!(error instanceof MathInputError)) throw error;
+          return null; // A teacher can still review a worksheet outside the checker’s grammar.
+        });
+        return json(await learningCommand(user.id, action, {
+          ...body, skill: diagnosis && diagnosis.index >= 0 && !diagnosis.uncertain ? diagnosis.skill : null,
+        }));
+      }
+      const diagnosis = await tutor.inspect(body.lines);
+      const correction = await readAction(payload, "correct");
+      const valid = diagnosis.index >= 0 && await tutor.verify(correction.lines.slice(0, diagnosis.index + 1), correction.fix);
+      if (valid && !diagnosis.uncertain) {
+        const prefix = correction.lines.slice(0, diagnosis.index + 1).map((line) => previewMath(line) ?? line);
+        await learningCommand(user.id, "credit", { id: body.id, skill: diagnosis.skill, proof: digest(JSON.stringify(prefix)) });
+      }
+      return json({ valid });
+    }
+    return json(await learningCommand(user.id, action, await readAction(payload, action)));
+  } catch (error) {
+    return fail(error);
+  }
+}

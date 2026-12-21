@@ -29,7 +29,7 @@ export default function Teacher() {
   return (
     <>
       {judge && (
-        <Tour step={4} done={items.length > 0}>
+        <Tour step={3} done={items.length > 0}>
           {items.length ? (
             <a href="/impact">{l("Explore impact", "Ver impacto")}</a>
           ) : (
