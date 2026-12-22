@@ -14,7 +14,11 @@ import "./classroom.css";
 type Room = { id: string; name: string; description: string; archived: boolean; owner?: boolean };
 type Assignment = { id: string; title: string; instructions: string; due: string | null; state: string; attachment: boolean; status: string | null; counts: Record<string, number> | null };
 type Member = { id: string; name: string; status: string; turnedIn: number; reviewed: number };
-type RoomData = { room: Room; owner: boolean; hasCode: boolean; assignments: Assignment[]; roster: Member[] | null; members: ClassroomProfile[]; misconceptions: { skill: number; total: number }[] | null };
+type TutoringReport = {
+  errors: number; uncertain: number; corrected: number; firstCorrect: number; firstIncorrect: number; solved: number;
+  predictions: { skill: number; total: number }[];
+};
+type RoomData = { room: Room; owner: boolean; hasCode: boolean; assignments: Assignment[]; roster: Member[] | null; members: ClassroomProfile[]; misconceptions: { skill: number; total: number }[] | null; tutoring?: TutoringReport | null };
 type HomeData = { rooms: Room[]; independent: { id: string; title: string }[]; progress: { skill: number; verified: number }[] };
 type Version = { version: number; lines: string[]; review: string | null; feedback: string | null; submitted_at: string };
 type Submission = { id: string; name: string; status: string; versions: Version[] };
@@ -288,9 +292,10 @@ export default function Classroom() {
                 if (window.confirm("Remove this student from the classroom?")) void run(() => changeRoom("remove", { id: room.room.id, student: member.id }, "Student removed."));
               }}>Remove</button>}
             </li>)}</ul>
-            <h3 className="mt-4">Misconceptions in turned-in work</h3>
+            <h3 className="mt-4">Predictions from submitted steps</h3>
             {room.misconceptions?.length ? <ul>{room.misconceptions.map(({ skill, total }) => <li key={skill}>{skills[skill]?.[0]} · {total}</li>)}</ul> :
-              <p>No confirmed misconceptions in turned-in work yet.</p>}
+              <p>No specific predictions in the submitted steps yet.</p>}
+            {room.tutoring && <TutoringSummary report={room.tutoring} />}
           </> : <><button disabled={busy} onClick={() => {
             if (window.confirm("Leave this classroom? Access to class worksheets will end.")) void run(async () => {
               await classroomRequest("leave", { id: room.room.id }); await refresh(); setView({ mode: "home" });
@@ -322,6 +327,23 @@ export default function Classroom() {
       {view.mode === "work" && <Worksheet key={view.data.work.id} initial={view.data} busy={busy} run={run} refresh={() => openWork(view.data.work.id, view.returnRoom)} notice={setMessage} />}
     </>}
   </div>;
+}
+
+function TutoringSummary({ report }: { report: TutoringReport }) {
+  return <section className="mt-4" aria-label="Tutoring outcomes">
+    <h3>Tutoring outcomes from turned-in worksheets</h3>
+    <dl className="learning-counts">
+      <div><dt>Detected mathematical errors</dt><dd>{report.errors}</dd></div>
+      <div><dt>Specific predictions</dt><dd>{report.errors - report.uncertain}</dd></div>
+      <div><dt>Uncertain diagnoses</dt><dd>{report.uncertain}</dd></div>
+      <div><dt>Verified corrections</dt><dd>{report.corrected}</dd></div>
+      <div><dt>First follow-up answer correct</dt><dd>{report.firstCorrect}</dd></div>
+      <div><dt>First follow-up answer incorrect</dt><dd>{report.firstIncorrect}</dd></div>
+      <div><dt>Follow-ups solved, including retries</dt><dd>{report.solved}</dd></div>
+    </dl>
+    {!!report.predictions.length && <ul>{report.predictions.map(({ skill, total }) =>
+      <li key={skill}>{skills[skill]?.[0]} · {total}</li>)}</ul>}
+  </section>;
 }
 
 function WorksheetProgress({ progress }: { progress: HomeData["progress"] }) {

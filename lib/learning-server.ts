@@ -63,6 +63,10 @@ export async function profileCommand(actor: string, action: string, args: object
   return runCommand("learning_profile", actor, action, args);
 }
 
+export async function worksheetCommand(actor: string, action: string, args: object) {
+  return runCommand("learning_worksheet_tutoring", actor, action, args);
+}
+
 async function runCommand(procedure: string, actor: string, action: string, args: object) {
   const { data, error } = await learningAdmin().rpc(procedure, { actor, action, args });
   if (error || !data || typeof data !== "object")

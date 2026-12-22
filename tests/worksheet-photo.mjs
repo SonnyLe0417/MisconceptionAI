@@ -47,10 +47,25 @@ try {
       if (exhausted) return route.fulfill({ status: 429, json: { error: "You have used all 10 scans for today.", budget: budget(0) } });
       return route.fulfill({ json: { problems, budget: budget(10 - scans) } });
     }
+    if (data.action === "correct") {
+      assert.deepEqual(data.problem, problems[1]);
+      return route.fulfill({ json: data.fix === "9" ?
+        { valid: true, followUp: { prompt: "7+3", question: "What changed between these lines?", input: "number" } } :
+        { valid: false } });
+    }
+    if (data.action === "follow-up") {
+      assert.deepEqual(data.problem, problems[1]);
+      return route.fulfill({ json: { status: data.answer === "10" ? "correct" : "incorrect" } });
+    }
     checks++;
     assert.deepEqual(data.problems, problems);
     if (blockCheck) await blockCheck;
-    return route.fulfill({ json: { results: [{ status: "correct", strength: 3 }, { status: "mistake", index: 1, skill: 16, uncertain: true, hint: "What changed between these lines?" }, { status: "outside" }] } });
+    return route.fulfill({ json: { results: [{ status: "correct", strength: 3 }, {
+      status: "mistake", index: 1,
+      evidence: { original: "4+5", transformed: "10", line: "10", reason: "value-changed" },
+      diagnosis: { certainty: "supported", skill: 16 },
+      question: "What changed between these lines?", hints: ["Estimate the size first.", "Break the operation into smaller parts."],
+    }, { status: "outside" }] } });
   });
   await page.goto(base + "/workspace", { waitUntil: "networkidle" });
   const chooser = page.waitForEvent("filechooser");
@@ -100,6 +115,23 @@ try {
   await second.getByText("Check step 2", { exact: true }).waitFor();
   await second.locator("button[aria-expanded]").click();
   await second.getByText(/First mistake at step 2/).waitFor();
+  assert.equal(await second.getByRole("textbox", { name: "Step 2", exact: true }).getAttribute("aria-invalid"), "true");
+  await second.getByText("This step changes the value of the calculation.").waitFor();
+  assert.equal(await second.getByText("Estimate the size first.").count(), 0);
+  await second.getByRole("button", { name: "Show a hint", exact: true }).click();
+  await second.getByText("Estimate the size first.").waitFor();
+  await second.getByRole("textbox", { name: "Corrected step" }).fill("11");
+  await second.getByRole("button", { name: "Check correction" }).click();
+  await second.getByText(/This correction didn’t pass/).waitFor();
+  await second.getByRole("textbox", { name: "Corrected step" }).fill("9");
+  await second.getByRole("button", { name: "Check correction" }).click();
+  await second.getByRole("heading", { name: "Try one more" }).waitFor();
+  await second.getByRole("textbox", { name: "Your answer" }).fill("11");
+  await second.getByRole("button", { name: "Check answer" }).click();
+  await second.getByText(/Try again. What changed between these lines/).waitFor();
+  await second.getByRole("textbox", { name: "Your answer" }).fill("10");
+  await second.getByRole("button", { name: "Check answer" }).click();
+  await second.getByRole("button", { name: "Continue with correction" }).waitFor();
   assert.equal(await page.getByText(/^Outside the checker/).count(), 1);
   await first.getByRole("button", { name: "Save to Library" }).click();
   await first.getByRole("link", { name: "View in Library" }).waitFor();

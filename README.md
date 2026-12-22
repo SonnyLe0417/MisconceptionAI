@@ -54,6 +54,12 @@ Each member can contribute at most one identical checked prefix per UTC day. Cor
 
 The whiteboard uses the existing image pipeline. In demo mode enter a transcription after drawing. Teacher CSV covers all skills for the last seven days. Generate a warm-up before copying, printing or presenting it.
 
+## Worksheet tutoring
+
+The checker shows the original work, the first invalid line, and the rule that failed. A unique local error pattern can suggest a misconception. When the pattern is ambiguous or only matches by similarity, students still get the mathematical finding, a guiding question, and the chance to correct the step.
+
+A verified correction with a supported diagnosis unlocks one exercise on the same skill. Signed-in students' first scoreable answer supplies one Bayesian Knowledge Tracing observation for that worksheet transition. Retries let students practise without adding observations. Guest estimates last for the current visit. Apply the worksheet tutoring migration before serving the new signed-in flows. Teacher reports show aggregate tutoring outcomes from turned-in assignments. Independently checked work and draft tutoring outcomes stay private.
+
 Private classrooms require durable storage. When it is unavailable the API rejects the request. The public demo continues to use synthetic data.
 
 Run the mobile, whiteboard, and teacher tool checks against a running demo server with Playwright Chromium installed.

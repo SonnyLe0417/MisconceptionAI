@@ -26,6 +26,12 @@ async function call(client, action, data = {}, status = 200) {
   assert.equal(response.status(), status, action + " expected " + status + " · " + JSON.stringify(body));
   return body;
 }
+async function tutor(client, data, status = 200) {
+  const response = await client.post("/api/worksheets", { data });
+  const body = await response.json();
+  assert.equal(response.status(), status, data.action + " · " + JSON.stringify(body));
+  return body;
+}
 async function session(client) {
   return (await client.get("/api/learn")).json();
 }
@@ -148,6 +154,52 @@ try {
   await call(secondDevice, "signin", { email: student.email, password });
   assert.deepEqual((await call(secondDevice, "work", draft)).work.lines, lines);
   assert.equal((await call(secondDevice, "list")).progress[0].verified, 1);
+  const makeProblem = (...steps) => ({ kind: "single", label: "", lines: steps.map(math => ({ math, unreadable: false })) });
+  const problem = makeProblem(...lines);
+  const ambiguous = makeProblem("2x+7=15", "12x-3=-54");
+  const scope = { work: draft.id };
+  const report = async () => (await call(teacher.client, "room", { id: room.id })).tutoring;
+  const { results } = await tutor(student.client, { action: "check", problems: [problem, ambiguous], ...scope });
+  assert.deepEqual(results[0].diagnosis, { certainty: "supported", skill: 0 });
+  assert.deepEqual(results[1].diagnosis, { certainty: "uncertain" });
+  assert.equal((await report()).errors, 0, "Draft tutoring stays private until turn-in");
+  assert.equal((await call(classmate.client, "room", { id: room.id })).tutoring, null);
+  await tutor(classmate.client, { action: "check", problems: [problem], ...scope }, 403);
+  await tutor(student.client, { action: "follow-up", problem, answer: "1", ...scope }, 409);
+  const badCorrection = await tutor(student.client, { action: "correct", problem, fix: "3x+4=21", ...scope });
+  assert.equal(badCorrection.valid, false);
+  const repair = await tutor(student.client, { action: "correct", problem, fix: "3x+12=21", ...scope });
+  assert.equal(repair.valid, true);
+  assert.equal(repair.followUp.answer, undefined, "The expected answer stays on the server");
+  const factors = /^(\d+)\(x\+(\d+)\)/.exec(repair.followUp.prompt);
+  assert.ok(factors);
+  const expected = String(Number(factors[1]) * Number(factors[2]));
+  assert.notEqual(factors[1], "3");
+  assert.notEqual(factors[2], "4");
+  const repeatRepair = await tutor(secondDevice, { action: "correct", problem, fix: "x+4=7", ...scope });
+  assert.deepEqual(repeatRepair, repair);
+  assert.equal((await call(secondDevice, "list")).progress[0].verified, 1);
+  const answer = { action: "follow-up", problem, ...scope };
+  assert.deepEqual(await tutor(student.client, { ...answer, answer: "1/0" }), { status: "review" });
+  const duplicate = await Promise.all([student.client, secondDevice].map(client => tutor(client, { ...answer, answer: "1" })));
+  const firstMastery = 0.35 * 0.1 / (0.35 * 0.1 + 0.65 * 0.8);
+  for (const response of duplicate) {
+    assert.equal(response.status, "incorrect");
+    assert.ok(Math.abs(response.mastery - (firstMastery + 0.12 * (1 - firstMastery))) < 1e-12);
+  }
+  assert.deepEqual(await tutor(secondDevice, { ...answer, answer: expected }), { status: "correct", mastery: duplicate[0].mastery });
+  assert.equal((await tutor(student.client, { action: "correct", problem: ambiguous, fix: "x=4", ...scope })).followUp, undefined);
+  await tutor(student.client, { action: "follow-up", problem: ambiguous, answer: "1", ...scope }, 409);
+  const privateProblem = makeProblem("8-3", "4");
+  const privateCorrection = await tutor(student.client, { action: "correct", problem: privateProblem, fix: "5" });
+  const subtraction = /^(\d+)-(\d+)$/.exec(privateCorrection.followUp.prompt);
+  assert.ok(subtraction);
+  const privateAnswer = { action: "follow-up", problem: privateProblem, answer: String(Number(subtraction[1]) - Number(subtraction[2])) };
+  const privateResult = await tutor(student.client, privateAnswer);
+  const privatePosterior = 0.35 * 0.9 / (0.35 * 0.9 + 0.65 * 0.2);
+  assert.equal(privateResult.status, "correct");
+  assert.ok(Math.abs(privateResult.mastery - (privatePosterior + 0.12 * (1 - privatePosterior))) < 1e-12);
+  assert.deepEqual(await tutor(secondDevice, privateAnswer), privateResult);
   const cookieState = await secondDevice.storageState();
   const authCookies = cookieState.cookies.filter((item) => /^misconception_auth(?:\.\d+)?$/.test(item.name));
   const combined = authCookies.sort((a, b) => a.name.localeCompare(b.name)).map((item) => item.value).join("");
@@ -168,6 +220,10 @@ try {
   const turnIn = { ...draft, lines, revision: 1, retry: randomUUID() };
   await call(secondDevice, "submit", turnIn);
   await call(secondDevice, "submit", turnIn);
+  assert.deepEqual(await report(), {
+    errors: 2, uncertain: 1, corrected: 2, firstCorrect: 0, firstIncorrect: 1, solved: 1,
+    predictions: [{ skill: 0, total: 1 }],
+  });
   const submissions = await call(teacher.client, "assignment-submissions", assignment);
   assert.equal(submissions.submissions[0].versions.length, 1);
   await call(teacher.client, "assignment-review", { ...assignment, work: draft.id, version: 1, status: "Needs Revision", feedback: "Distribute to both terms." });

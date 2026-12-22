@@ -3,7 +3,7 @@ import { previewMath } from "../lib/expression";
 import { useLanguage } from "./locale";
 import { tourEvent } from "../lib/tourEvent";
 import { Tour, Explain, type Extracted } from "./Tour";
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useMemo } from "react";
 import {
   Upload,
   Camera,
@@ -27,6 +27,12 @@ import { Paper } from "./art";
 import { classroomRequest } from "./classroom/client";
 import { useAccount } from "./AccountState";
 import { WorksheetPhoto } from "./WorksheetPhoto";
+import { WorksheetEvidence, WorksheetPractice, worksheetRequest } from "./WorksheetTutor";
+import { correctionResult, followUpResult, type Problem } from "../lib/worksheet";
+import { checkWorksheetProblem } from "../lib/worksheet-check";
+import { initialWorksheetMastery, verifyWorksheetAnswer, worksheetExercise } from "../lib/worksheet-practice";
+import { update } from "../lib/bkt";
+import type { z } from "zod";
 import "./worksheet.css";
 function StudentMath({ value }: { value: string }) {
   const preview = previewMath(value);
@@ -72,8 +78,25 @@ export default function Workspace() {
   const [confirmed, setConfirmed] = useState(false);
   const [worksheetPhoto, setWorksheetPhoto] = useState<number>();
   const [savingCopy, setSavingCopy] = useState(false);
+  const [practice, setPractice] = useState<z.infer<typeof correctionResult>["followUp"]>();
+  const [attempt, setAttempt] = useState<z.infer<typeof followUpResult>>();
+  const [practiceBusy, setPracticeBusy] = useState(false);
+  const practiceRequest = useRef<AbortController | null>(null);
+  const guestExercises = useRef(new Map<string, { exercise: NonNullable<ReturnType<typeof worksheetExercise>>; recorded: boolean }>());
+  const guestMastery = useRef(new Map<number, number>());
   const copyPending = useRef(false);
   const busy = preparing || checking;
+  const worksheet = useMemo<Problem>(() => ({
+    label: "", kind: "single", lines: work.map(math => ({ math, unreadable: false })),
+  }), [work]);
+  const finding = useMemo(() => result && result.index >= 0 && !judge ? checkWorksheetProblem(worksheet) : undefined, [result, judge, worksheet]);
+  const mistake = finding?.status === "mistake" ? finding : undefined;
+  const inferredSkill = mistake?.diagnosis.certainty === "supported" && !result?.uncertain && result?.skill === mistake.diagnosis.skill
+    ? mistake.diagnosis.skill : undefined;
+  const persistentPractice = session?.profile?.role === "student" && !session.profile.deleting;
+  const practiceKey = mistake && JSON.stringify(work.slice(0, mistake.index + 1).map(line => previewMath(line) ?? line.trim()));
+
+  useEffect(() => () => practiceRequest.current?.abort(), []);
 
   function invalidateReview() {
     const version = ++revision.current;
@@ -84,7 +107,63 @@ export default function Workspace() {
     hint(0);
     type("");
     success(undefined);
+    practiceRequest.current?.abort();
+    practiceRequest.current = null;
+    setPracticeBusy(false);
+    setAttempt(undefined);
+    setPractice(undefined);
     return version;
+  }
+
+  async function runPractice<T>(schema: z.ZodType<T>, data: object, accept: (value: T) => void) {
+    if (practiceRequest.current) return;
+    const controller = new AbortController();
+    practiceRequest.current = controller;
+    setPracticeBusy(true);
+    warn("");
+    try {
+      const response = await worksheetRequest(schema, { ...data, problem: worksheet }, controller.signal);
+      if (!controller.signal.aborted) accept(response);
+    } catch (error) {
+      if (!controller.signal.aborted) warn(error instanceof Error ? error.message : l("Try again.", "Inténtalo de nuevo."));
+    } finally {
+      if (!controller.signal.aborted) {
+        practiceRequest.current = null;
+        setPracticeBusy(false);
+      }
+    }
+  }
+
+  function startPractice() {
+    if (!mistake || inferredSkill === undefined || !practiceKey) return;
+    if (persistentPractice) {
+      void runPractice(correctionResult, { action: "correct", fix }, response => setPractice(response.followUp));
+      return;
+    }
+    let guest = guestExercises.current.get(practiceKey);
+    if (!guest) {
+      const exercise = worksheetExercise(mistake, guestMastery.current.get(inferredSkill) ?? initialWorksheetMastery, Math.floor(Math.random() * 20));
+      if (!exercise) return;
+      guest = { exercise, recorded: false };
+      guestExercises.current.set(practiceKey, guest);
+    }
+    setPractice(guest.exercise);
+  }
+
+  function checkPractice(answer: string) {
+    if (inferredSkill === undefined || !practiceKey) return;
+    if (persistentPractice) {
+      void runPractice(followUpResult, { action: "follow-up", answer }, setAttempt);
+      return;
+    }
+    const guest = guestExercises.current.get(practiceKey);
+    if (!guest) return;
+    const status = verifyWorksheetAnswer(answer.trim(), guest.exercise.answer);
+    if (status !== "review" && !guest.recorded) {
+      guestMastery.current.set(inferredSkill, update(guestMastery.current.get(inferredSkill) ?? initialWorksheetMastery, status === "correct"));
+      guest.recorded = true;
+    }
+    setAttempt({ status });
   }
 
   function editSteps(lines: string[]) {
@@ -729,7 +808,7 @@ export default function Workspace() {
           </div>
           {result && idx >= 0 && (
             <section className="card mt-5">
-              {fixed ? (
+              {fixed ? (<>
                 <div role="status" className="good rounded-xl p-4 mb-4">
                   <strong>
                     {l("You corrected step ", "Corregiste el paso ")}
@@ -752,15 +831,21 @@ export default function Workspace() {
                       )}
                   </p>
                 </div>
+                {practice && <WorksheetPractice practice={practice} status={attempt?.status} disabled={busy || practiceBusy} check={checkPractice} />}
+                {!practice && inferredSkill !== undefined && <button disabled={practiceBusy} onClick={startPractice}>
+                  {l("Try a related problem", "Prueba un problema relacionado")}
+                </button>}
+              </>
               ) : (
                 <>
                   <b className="text-amber-700">
-                    {l("Step", "Paso")} {idx + 1} ·{" "}
-                    {result.uncertain
-                      ? l("Cause uncertain", "Causa incierta")
-                      : tr(skills[result.skill][0])}
+                    {l("Step", "Paso")} {idx + 1}
+                    {judge && ` · ${result.uncertain ? l("Cause uncertain", "Causa incierta") : tr(skills[result.skill][0])}`}
                   </b>
-                  {result.uncertain && (
+                  {mistake && <WorksheetEvidence evidence={mistake.evidence} />}
+                  {!judge && <p>{inferredSkill === undefined ? l("Cause uncertain", "Causa incierta") :
+                    `${l("Likely misconception", "Posible error conceptual")} · ${tr(skills[inferredSkill][0])}`}</p>}
+                  {(judge ? result.uncertain : inferredSkill === undefined) && (
                     <p>
                       {l(
                         "I found a change in the math, but I’m unsure why it happened. Let’s check it together.",
@@ -768,7 +853,7 @@ export default function Workspace() {
                       )}
                     </p>
                   )}
-                  <h2 className="my-4">{tr(result.question)}</h2>
+                  <h2 className="my-4">{tr(!judge && inferredSkill === undefined ? skills[16][1] : result.question)}</h2>
                   {result.uncertain && (
                     <details className="mb-4">
                       <summary>
@@ -791,7 +876,7 @@ export default function Workspace() {
                       </p>
                     </details>
                   )}
-                  {result.hints.slice(0, level).map((h: string, i: number) => (
+                  {(!judge && inferredSkill === undefined ? skills[16].slice(2) : result.hints).slice(0, level).map((h: string, i: number) => (
                     <p key={i}>
                       {
                         [
@@ -823,6 +908,7 @@ export default function Workspace() {
                         success(r.valid);
                         if (judge && r.valid && !result.uncertain)
                           tourEvent(result.skill, true);
+                        if (!judge && r.valid) startPractice();
                       },
                     );
                   }}
@@ -846,7 +932,7 @@ export default function Workspace() {
                 </form>
               )}
               <Explain
-                match={result.match}
+                match={result.match && !judge && inferredSkill === undefined ? { ...result.match, uncertain: true } : result.match}
                 index={idx}
                 demo={demo}
                 sample={sample}
@@ -854,12 +940,12 @@ export default function Workspace() {
                 scan={scan}
                 skill={result.skill}
                 taxonomyId={result.taxonomyId}
-                uncertain={result.uncertain}
+                uncertain={judge ? result.uncertain : inferredSkill === undefined}
                 passed={result.passed}
               />
               {fixed === false && (
                 <p>
-                  {l("Try again.", "Inténtalo de nuevo.")} {tr(result.hints[2])}
+                  {l("Try again.", "Inténtalo de nuevo.")} {tr(judge ? result.hints[2] : inferredSkill === undefined ? skills[16][1] : result.question)}
                 </p>
               )}
             </section>

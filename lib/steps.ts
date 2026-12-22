@@ -8,6 +8,16 @@ import {
   type Expr,
 } from "./expression";
 
+export const stepReasons = ["false-equality", "value-changed", "expression-changed", "solution-set-changed", "step-type-changed"] as const;
+type Signature = ReturnType<typeof signature>;
+
+function compare(previous: Signature | undefined, current: Signature): typeof stepReasons[number] | undefined {
+  if (!previous || equivalentSignatures(previous, current)) return;
+  if ((previous.kind === "expression") !== (current.kind === "expression")) return "step-type-changed";
+  if (previous.kind !== "expression" || current.kind !== "expression") return "solution-set-changed";
+  return previous.coefficient.n || current.coefficient.n ? "expression-changed" : "value-changed";
+}
+
 export function splitStep(line: string) {
   const sides = line.split("=");
   if (sides.length > 2) throw new MathInputError();
@@ -42,19 +52,21 @@ export function stepReader() {
       const [left, right] = line.split("=");
       const leftValue = equationSignature(trees[0]);
       const rightValue = equationSignature(trees[1]);
-      const valid =
-        equivalentSignatures(leftValue, rightValue) &&
-        (!prior || equivalentSignatures(prior, leftValue));
+      const falseEquality = !equivalentSignatures(leftValue, rightValue);
+      const reason = falseEquality ? "false-equality" : compare(prior, leftValue);
       previous = right;
       prior = rightValue;
-      return { valid, before: before || left, current: right, line };
+      return {
+        valid: !reason, reason, before: before || left, current: right, line,
+        original: falseEquality ? left : before || left, transformed: falseEquality ? right : reason ? left : right,
+      };
     }
     const sig = equationSignature(trees[0], trees[1]);
-    const valid = !prior || equivalentSignatures(prior, sig);
+    const reason = compare(prior, sig);
     solving ||= trees.length === 2 && names.length > 0;
     previous = line;
     prior = sig;
-    return { valid, before: before || line, current: line, line };
+    return { valid: !reason, reason, before: before || line, current: line, line, original: before || line, transformed: line };
   };
 }
 

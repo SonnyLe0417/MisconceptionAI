@@ -52,6 +52,21 @@
 .worksheet-step-menu button { width: 100%; justify-content: start; text-align: start; border: 0; box-shadow: none; padding: 8px; }
 .worksheet-step-menu button:hover:not(:disabled) { background: #edf2ff; }
 .worksheet-feedback { border-top: 1px solid var(--line, #d3dbea); margin-top: 16px; padding-top: 10px; }
+.worksheet-line[data-flagged] input { border: 2px solid #a23827; }
+.worksheet-line[data-flagged] .worksheet-line-number { color: #a23827; }
+.worksheet-tutor { min-width: 0; }
+.worksheet-tutor h3 { margin: 0.3rem 0 0.65rem; font-weight: 700; }
+.worksheet-evidence { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: 8px; }
+.worksheet-evidence > div, .worksheet-follow-up { padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
+.worksheet-evidence dt { font-weight: 700; }
+.worksheet-evidence dd { margin: 4px 0 0; overflow-wrap: anywhere; }
+.worksheet-evidence .formula { max-width: 100%; overflow: auto; }
+.worksheet-tutor-form { display: grid; align-items: end; gap: 8px; margin-block: 12px; }
+.worksheet-tutor-form label { display: grid; gap: 4px; }
+.worksheet-tutor-form input { width: 100%; min-width: 0; }
+.worksheet-tutor-form button, .worksheet-tutor > button { justify-self: start; }
+.worksheet-follow-up { margin-block: 12px; }
+.worksheet-follow-up h4 { margin: 0 0 8px; font-weight: 700; }
 
 @media (min-width: 801px) {
   .worksheet-photo { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
@@ -67,4 +82,5 @@
     background: white;
     border-top: 1px solid var(--line);
   }
+  .worksheet-photo:has(.worksheet-feedback) .worksheet-review-actions { position: static; }
 }

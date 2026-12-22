@@ -1,12 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { skills } from "../../lib/taxonomy";
-import { previewMath } from "../../lib/expression";
-import { MathLine } from "../MathRenderer";
+import { z } from "zod";
+import { worksheetResult, type Problem, type WorksheetResult } from "../../lib/worksheet";
+import { WorksheetTutor, worksheetRequest } from "../WorksheetTutor";
 import { classroomRequest, type Run } from "./client";
 
-type Diagnosis = { index: number; skill: number; uncertain: boolean; question: string; hints: string[] };
 export type WorksheetData = {
   work: { id: string; title: string; lines: string[]; revision: number; status: string; assignment: string | null };
   assignment: { id: string; title: string; instructions: string; due: string | null; attachment: boolean } | null;
@@ -19,21 +18,18 @@ export default function Worksheet({ initial, busy, run, refresh, notice }: {
 }) {
   const [text, setText] = useState(() => initial.work.lines.join("\n"));
   const [revision, setRevision] = useState(initial.work.revision);
-  const [finding, setFinding] = useState<Diagnosis>();
-  const [fix, setFix] = useState("");
-  const [hints, setHints] = useState(0);
-  const [correct, setCorrect] = useState<boolean>();
+  const [finding, setFinding] = useState<WorksheetResult>();
   const attempt = useRef<string | undefined>(undefined);
   const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   const payload = { id: initial.work.id, lines, revision };
-  const workPayload = { id: initial.work.id, lines };
+  const problem: Problem = { label: "", kind: "single", lines: lines.map(math => ({ math, unreadable: false })) };
   const invalid = lines.length > 20 || lines.some((line) => line.length > 200);
   const canSubmit = initial.work.assignment && ["In Progress", "Needs Revision"].includes(initial.work.status);
-  const workLine = finding && finding.index >= 0 ? lines[finding.index] : null;
 
   useEffect(() => {
     setText(initial.work.lines.join("\n"));
     setRevision(initial.work.revision);
+    setFinding(undefined);
     attempt.current = undefined;
   }, [initial.work]);
 
@@ -53,9 +49,6 @@ export default function Worksheet({ initial, busy, run, refresh, notice }: {
         <textarea rows={8} value={text} maxLength={4200} readOnly={initial.readOnly} disabled={busy} onChange={(event) => {
           setText(event.target.value);
           setFinding(undefined);
-          setFix("");
-          setCorrect(undefined);
-          setHints(0);
           attempt.current = undefined;
         }} placeholder={"3(x + 4) = 21\n3x + 4 = 21"} />
       </label>
@@ -69,11 +62,14 @@ export default function Worksheet({ initial, busy, run, refresh, notice }: {
             notice("Private draft saved.");
           })}>Save private draft</button>
           <button className="primary" disabled={busy || invalid || !lines.length} onClick={() => void run(async () => {
-            setCorrect(undefined); setFix(""); setHints(0);
-            setFinding(await classroomRequest<Diagnosis>("inspect", workPayload));
+            setFinding(undefined);
+            const { results } = await worksheetRequest(z.object({ results: z.tuple([worksheetResult]) }), {
+              action: "check", work: initial.work.id, problems: [problem],
+            });
+            setFinding(results[0]);
           })}>Check steps</button>
           {canSubmit && <button disabled={busy || invalid || !lines.length} onClick={() => {
-            if (!window.confirm("Turn in these steps? Your classroom teacher will be able to see this version.")) return;
+            if (!window.confirm("Turn in these steps? Your teacher can see this version and the tutoring outcomes will be included in classroom totals.")) return;
             const retry = attempt.current ??= crypto.randomUUID();
             void run(async () => {
               await classroomRequest("submit", { ...payload, retry });
@@ -88,26 +84,12 @@ export default function Worksheet({ initial, busy, run, refresh, notice }: {
         }}>Reload saved work</button>
       </div>
     </section>
-    {finding && <section className="card learning-panel" aria-live="polite">
-      <h3>{finding.index === -1 ? "No incorrect step found" : `Check step ${finding.index + 1}`}</h3>
-      {workLine && <>
-        {previewMath(workLine) ? <MathLine s={previewMath(workLine)!} /> : <p>{workLine}</p>}
-        <p><strong>{finding.uncertain ? "Cause uncertain" : skills[finding.skill]?.[0]}</strong></p>
-        <p>{finding.question}</p>
-        {finding.hints.slice(0, hints).map((hint) => <p key={hint}>{hint}</p>)}
-        {hints < finding.hints.length && <button disabled={busy} onClick={() => setHints(hints + 1)}>Show hint</button>}
-        <form className="learning-fields" onSubmit={(event) => {
-          event.preventDefault();
-          void run(async () => {
-            const result = await classroomRequest<{ valid: boolean }>("correct", { ...workPayload, fix });
-            setCorrect(result.valid);
-          });
-        }}>
-          <label>Corrected step<input value={fix} onChange={(event) => { setFix(event.target.value); setCorrect(undefined); }} maxLength={200} required disabled={busy} /></label>
-          <button disabled={busy}>Check correction</button>
-          {correct !== undefined && <p role="status">{correct ? "Correction verified. Update your worksheet to save or turn in the revised steps." : "This correction didn’t pass. Review the last correct line and try again."}</p>}
-        </form>
-      </>}
+    {finding && <section className="card learning-panel">
+      <WorksheetTutor problem={problem} result={finding} work={initial.work.id} disabled={busy || initial.readOnly}
+        apply={(fix, index) => {
+          setText(lines.map((line, i) => i === index ? fix : line).join("\n"));
+          setFinding(undefined);
+        }} />
     </section>}
     {initial.versions.length > 0 && <section className="card learning-panel">
       <h3>Submission history</h3>

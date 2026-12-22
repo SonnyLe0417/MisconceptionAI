@@ -3,10 +3,11 @@ import sharp from "sharp";
 import { z } from "zod";
 import { ApiError, readJson, sameOrigin } from "../../../lib/access";
 import { MathInputError, previewMath } from "../../../lib/expression";
-import { authClient, learningAdmin, learningCommand, learningConfigured, profileCommand } from "../../../lib/learning-server";
+import { authClient, learningAdmin, learningCommand, learningConfigured, profileCommand, worksheetCommand } from "../../../lib/learning-server";
 import { profileLength, profileLimits, profilePhotoLimit } from "../../../lib/profile";
 import { libraryCoverBytes, libraryCoverDimension, libraryCursor, libraryEntry, libraryPageSize } from "../../../lib/library";
 import { DemoProvider } from "../../../lib/provider";
+import { checkWorksheetProblem } from "../../../lib/worksheet-check";
 
 const json = (data: unknown, status = 200) =>
   Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
@@ -310,7 +311,8 @@ export async function POST(request: Request) {
       const body = await readAction(payload, action);
       const room = await learningCommand(user.id, "room", body);
       const { members } = room.room.archived ? { members: [] } : await profileCommand(user.id, "members", { room: body.id });
-      return json({ ...room, members });
+      const tutoring = room.owner ? await worksheetCommand(user.id, "report", { room: body.id }) : null;
+      return json({ ...room, members, tutoring });
     }
     if (action === "password" || action === "delete") {
       const body = await readAction(payload, action);
@@ -356,12 +358,12 @@ export async function POST(request: Request) {
       if (context.readOnly) throw new ApiError(409, "This worksheet is not accepting changes.");
       if (action === "inspect") return json(await tutor.inspect(body.lines));
       if (action === "submit") {
-        const diagnosis = await tutor.inspect(body.lines).catch((error: unknown) => {
-          if (!(error instanceof MathInputError)) throw error;
-          return null; // A teacher can still review a worksheet outside the checker’s grammar.
+        const diagnosis = checkWorksheetProblem({
+          kind: "single", label: "", lines: body.lines.map(math => ({ math, unreadable: false })),
         });
         return json(await learningCommand(user.id, action, {
-          ...body, skill: diagnosis && diagnosis.index >= 0 && !diagnosis.uncertain ? diagnosis.skill : null,
+          ...body, skill: diagnosis.status === "mistake" && diagnosis.diagnosis.certainty === "supported"
+            ? diagnosis.diagnosis.skill : null,
         }));
       }
       const diagnosis = await tutor.inspect(body.lines);

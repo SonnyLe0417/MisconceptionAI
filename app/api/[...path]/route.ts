@@ -1,7 +1,7 @@
 import { evaluate } from "../../../lib/evaluation";
 import { checkGuidance } from "../../../lib/safety";
 import { z } from "zod";
-import { DemoProvider, provider } from "../../../lib/provider";
+import { DemoProvider, guard, provider } from "../../../lib/provider";
 import { skills } from "../../../lib/taxonomy";
 import {
   record,
@@ -134,7 +134,11 @@ export async function POST(req: Request) {
       case "diagnose": {
         const data = input(z.strictObject({ work }), body);
         if (member) await reserveAi(member, 1, Date.now(), connected);
-        const result = await engine.inspect(data.work);
+        const inspected = await engine.inspect(data.work);
+        const operationEvidence = "match" in inspected && inspected.match?.source === "operation";
+        const result = !judge && inspected.index >= 0 && !inspected.uncertain && !operationEvidence
+          ? { ...inspected, uncertain: true, skill: 16, ...guard(16) }
+          : inspected;
         const prefix =
           result.index < 0 ? data.work : data.work.slice(0, result.index + 1);
         const day = new Date().toISOString().slice(0, 10);

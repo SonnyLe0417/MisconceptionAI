@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { z } from "zod";
 import { ArrowDown, ArrowUp, Camera, ChevronDown, Crop, Ellipsis, Plus, RotateCw, ScanLine, Upload } from "lucide-react";
 import { labelLength, lineLength, lineLimit, problemLimit, scanBudget, worksheetProblems, worksheetResult, type Problem, type ScanBudget, type WorksheetResult } from "../lib/worksheet";
-import { skills } from "../lib/taxonomy";
+import { WorksheetTutor } from "./WorksheetTutor";
 import { prepareLibraryCover } from "../lib/image";
 import { classroomRequest } from "./classroom/client";
 import { useLanguage } from "./locale";
@@ -52,7 +52,7 @@ export function WorksheetPhoto({ image, replace, retake, student }: {
   retake: () => void;
   student: boolean;
 }) {
-  const { es, l, tr } = useLanguage();
+  const { es, l } = useLanguage();
   const [photo, setPhoto] = useState(image);
   const groupId = useId();
   const nextKey = useRef(1);
@@ -325,10 +325,11 @@ export function WorksheetPhoto({ image, replace, retake, student }: {
                 {problem.lines.map((line, i) => {
                   const step = i + 1;
                   const unreadableId = `${panel}-${step}-unreadable`;
-                  return <div className="worksheet-line" key={i}>
+                  const flagged = result?.status === "mistake" && result.index === i;
+                  return <div className="worksheet-line" data-flagged={flagged || undefined} key={i}>
                     <span className="worksheet-line-number" aria-hidden="true">{step}</span>
                     <div className="worksheet-line-input">
-                      <input aria-label={l(`Step ${step}`, `Paso ${step}`)} aria-describedby={line.unreadable ? unreadableId : undefined}
+                      <input aria-label={l(`Step ${step}`, `Paso ${step}`)} aria-describedby={line.unreadable ? unreadableId : undefined} aria-invalid={flagged || undefined}
                         value={line.math} maxLength={lineLength} onChange={event => updateLine(index, i, { ...line, math: event.target.value })}
                         onPaste={event => pasteLines(event, index, i)} autoComplete="off" spellCheck={false} />
                       {line.unreadable && <span id={unreadableId} className="worksheet-unreadable">{l("Unreadable", "Ilegible")}</span>}
@@ -363,16 +364,10 @@ export function WorksheetPhoto({ image, replace, retake, student }: {
                 {number < problems.length && <button disabled={problem.lines.length + problems[index + 1].lines.length > lineLimit} onClick={() => merge(index)}>{l("Merge with next", "Combinar con el siguiente")}</button>}
                 <button disabled={problems.length === 1} onClick={() => edit(problems.filter((_, i) => index !== i))}>{l("Remove problem", "Quitar problema")}</button>
               </div>
-              {result && <div className="worksheet-feedback" role="status">
-                {"strength" in result && result.strength !== undefined && <p>{l(`Step ${result.strength + 1} correctly preserved the value or solution.`, `El paso ${result.strength + 1} conservó correctamente el valor o la solución.`)}</p>}
-                {result.status === "correct" && <p>{l("No error detected in the steps shown.", "No se detectó ningún error en los pasos mostrados.")}</p>}
-                {result.status === "review" && <p>{l("Fill in or resolve the unreadable steps before checking this problem.", "Completa o corrige los pasos ilegibles antes de revisar este problema.")}</p>}
-                {result.status === "outside" && <p>{l("Outside the current checker", "Fuera del alcance del verificador")}{result.index !== undefined && l(` at step ${result.index + 1}`, ` en el paso ${result.index + 1}`)}.</p>}
-                {result.status === "mistake" && <>
-                  <p><strong>{l(`First mistake at step ${result.index + 1}`, `Primer error en el paso ${result.index + 1}`)}</strong> · {result.uncertain ? l("Cause uncertain", "Causa incierta") : skills[result.skill] && tr(skills[result.skill][0])}</p>
-                  <p>{tr(result.hint)}</p>
-                  {result.index + 1 < problem.lines.length && <p>{l("Later steps have not been checked.", "Los pasos posteriores aún no se han revisado.")}</p>}
-                </>}
+              {result && <div className="worksheet-feedback">
+                <WorksheetTutor problem={{ kind: problem.kind, label: problem.label, lines: problem.lines }} result={result}
+                  disabled={!!active} local={!student}
+                  apply={(math, i) => updateLine(index, i, { math, unreadable: false })} />
                 {student && result.status !== "review" && problem.lines.every(line => !line.unreadable && line.math.trim()) &&
                   (savedCopies[index] ? <a href={"/library/" + encodeURIComponent(savedCopies[index])}>{l("View in Library", "Ver en Biblioteca")}</a> :
                     <button disabled={saving !== undefined} onClick={() => void save(index)}>{saving === index ? l("Saving…", "Guardando…") : l("Save to Library", "Guardar en Biblioteca")}</button>)}
