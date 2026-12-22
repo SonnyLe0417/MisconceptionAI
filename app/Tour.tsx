@@ -88,7 +88,7 @@ export function Explain({
   };
   sample: number;
   work: string[];
-  scan: Extracted[];
+  scan: (Extracted | null)[];
   skill: number;
   index: number;
   demo: boolean;
@@ -160,26 +160,23 @@ export function Explain({
           </a>
         </div>
       )}
-      <b>{l("Transcription and confidence", "Transcripción y confianza")}</b>
-      {(sample >= 0
-        ? samples[sample].slice(2).map((latex): Extracted => ({ latex }))
-        : scan.length
-          ? scan
-          : work.map((latex): Extracted => ({ latex }))
-      ).map(({ latex, confidence }, i) => (
+      <b>{l("Transcription checked", "Transcripción revisada")}</b>
+      {work.map((latex, i) => (
         <div key={i} className="evidence">
           <code>{latex}</code>
           <small>
-            {sample >= 0 && work[i] === latex
+            {sample >= 0 && samples[sample][i + 2] === latex
               ? l(
                   "100% reference match · prepared sample",
                   "100 % de coincidencia · muestra preparada",
                 )
-              : confidence != null
-                ? l("OCR estimate ", "Estimación OCR ") +
-                  (100 * confidence).toFixed(1) + "%"
-                : l("Confidence unavailable", "Confianza no disponible")}
-            {work[i] !== latex && l(" · edited", " · editado")}
+              : scan[i] && scan[i].latex !== latex
+                ? l("Edited after handwriting scan", "Editado después del escaneo")
+                : scan[i]?.confidence != null
+                  ? l("Handwriting estimate ", "Estimación de escritura ") + (100 * scan[i].confidence).toFixed(1) + "%"
+                  : scan[i]
+                    ? l("Handwriting scan · no estimate provided", "Escaneo de escritura · sin estimación")
+                    : l("Entered manually", "Introducido manualmente")}
           </small>
         </div>
       ))}

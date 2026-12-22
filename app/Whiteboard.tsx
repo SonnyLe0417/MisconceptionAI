@@ -99,13 +99,13 @@ export function Whiteboard({ scan }: { scan: (file: File) => void }) {
         <button
           disabled={!count}
           className="primary"
-          onClick={() =>
-            canvas.current!.toBlob(
-              (blob) =>
-                blob &&
-                scan(new File([blob], "work.png", { type: "image/png" })),
-            )
-          }
+          onClick={() => {
+            const source = canvas.current;
+            source?.toBlob(blob => {
+              if (blob && canvas.current === source)
+                scan(new File([blob], "work.png", { type: "image/png" }));
+            });
+          }}
         >
           {l("Scan work", "Escanear")} <ScanLine />
         </button>

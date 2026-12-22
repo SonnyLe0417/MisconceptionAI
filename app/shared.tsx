@@ -258,7 +258,8 @@ export function useApi() {
     [busy, set] = useState(false),
     [error, warn] = useState("");
   const latest = useRef(0),
-    activeSubmission = useRef(false),
+    activeSubmission = useRef<number | null>(null),
+    request = useRef<AbortController | null>(null),
     retry = useRef<(() => void) | null>(null);
   const [pathName, pathSet] = useState(""),
     [phase, stage] = useState(0);
@@ -280,6 +281,16 @@ export function useApi() {
     "teacher/warmup": ["Building a warm-up…"],
   };
   const steps = messages[pathName] || ["Preparing…"];
+  function cancel() {
+    latest.current++;
+    request.current?.abort();
+    request.current = null;
+    activeSubmission.current = null;
+    retry.current = null;
+    set(false);
+    warn("");
+  }
+
   async function run<K extends keyof Responses>(
     path: K,
     data: object,
@@ -287,9 +298,11 @@ export function useApi() {
   ) {
     const writes =
       path === "diagnose" || path === "verify-step";
-    if (writes && activeSubmission.current) return;
-    if (writes) activeSubmission.current = true;
+    if (writes && activeSubmission.current !== null) return;
     const version = ++latest.current;
+    if (writes) activeSubmission.current = version;
+    const controller = new AbortController();
+    request.current = controller;
     retry.current = null;
     stage(0);
     pathSet(path);
@@ -298,7 +311,7 @@ export function useApi() {
     try {
       const res = await fetch("/api/" + path, {
         method: "POST",
-        signal: AbortSignal.timeout(path === "diagnose" ? 40000 : 25000),
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(path === "diagnose" ? 40000 : 25000)]),
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           classCode: code,
@@ -335,8 +348,11 @@ export function useApi() {
         );
       }
     } finally {
-      if (writes) activeSubmission.current = false;
-      if (version === latest.current) set(false);
+      if (activeSubmission.current === version) activeSubmission.current = null;
+      if (version === latest.current) {
+        request.current = null;
+        set(false);
+      }
     }
   }
   return {
@@ -348,6 +364,7 @@ export function useApi() {
     judge,
     busy,
     run,
+    cancel,
     warn,
     notice: (
       <div role="status">

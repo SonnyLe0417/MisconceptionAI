@@ -32,16 +32,17 @@ function StudentMath({ value }: { value: string }) {
 
 export default function Workspace() {
   const { es, l, tr } = useLanguage();
-  const { demo, judge, run, busy, notice, warn, accounts } = useApi(),
+  const { demo, judge, run, cancel, busy: checking, notice, warn, accounts } = useApi(),
     file = useRef<HTMLInputElement>(null),
     camera = useRef<HTMLInputElement>(null),
     video = useRef<HTMLVideoElement>(null),
     media = useRef<MediaStream | null>(null),
-    captureGeneration = useRef(0);
+    captureGeneration = useRef(0),
+    revision = useRef(0);
   const [drawing, draw] = useState(false),
     [image, pic] = useState(""),
     [sample, pick] = useState(-1),
-    [work, set] = useState<string[]>([]),
+    [work, setWork] = useState<string[]>([]),
     [drag, hover] = useState(false),
     [result, show] = useState<{
       match?: {
@@ -62,25 +63,57 @@ export default function Workspace() {
     [fixed, success] = useState<boolean>(),
     [fix, type] = useState(""),
     [live, stream] = useState(false);
-  const [scan, extracted] = useState<Extracted[]>([]);
+  const [scan, extracted] = useState<(Extracted | null)[]>([]);
+  const [preparing, setPreparing] = useState(false);
+  const [confirmed, setConfirmed] = useState(false);
   const [savingCopy, setSavingCopy] = useState(false);
   const copyPending = useRef(false);
+  const busy = preparing || checking;
+
+  function invalidateReview() {
+    const version = ++revision.current;
+    cancel();
+    setPreparing(false);
+    setConfirmed(false);
+    show(undefined);
+    hint(0);
+    type("");
+    success(undefined);
+    return version;
+  }
+
+  function editSteps(lines: string[]) {
+    invalidateReview();
+    setWork(lines);
+  }
+
+  function checkSteps() {
+    if (busy || !work.length || work.some(line => !line.trim())) return;
+    if (image) setConfirmed(true);
+    run("diagnose", { work: [...work] }, r => {
+      if (judge) tourEvent(r.index < 0 || r.uncertain ? -1 : r.skill);
+      show(r);
+    });
+  }
+
   async function savePrivateCopy() {
-    if (copyPending.current || judge) return;
+    if (copyPending.current || judge || busy || (image && !confirmed)) return;
+    const version = revision.current;
+    const lines = work.map((line, i) => fixed && i === result?.index ? fix : line).map((line) => line.trim()).filter(Boolean);
     copyPending.current = true;
     setSavingCopy(true);
     warn("");
     try {
       const account = await classroomRequest<{ profile?: { role: string } }>();
+      if (revision.current !== version) return;
       if (account.profile?.role !== "student") {
         warn(l("Use Classroom to sign in as a student, then save a private copy here.", "Inicia sesión como estudiante en Clase y luego guarda una copia privada aquí."));
         return;
       }
-      const lines = work.map((line, i) => fixed && i === result?.index ? fix : line).map((line) => line.trim()).filter(Boolean);
       const saved = await classroomRequest<{ id: string }>("independent", { title: l("Independent worksheet", "Hoja independiente"), lines });
-      location.assign("/classroom?work=" + encodeURIComponent(saved.id));
+      if (revision.current === version) location.assign("/classroom?work=" + encodeURIComponent(saved.id));
     } catch (error) {
-      warn(error instanceof Error ? error.message : "Could not save your private worksheet.");
+      if (revision.current === version) warn(error instanceof Error ? error.message : "Could not save your private worksheet.");
     } finally {
       copyPending.current = false;
       setSavingCopy(false);
@@ -90,7 +123,7 @@ export default function Workspace() {
     if (judge) {
       tourEvent(-1);
       pick(0);
-      set(samples[0].slice(2));
+      setWork(samples[0].slice(2));
     }
   }, [judge]);
   useEffect(() => {
@@ -105,25 +138,34 @@ export default function Workspace() {
       release();
     };
   }, []);
-  async function load(f?: File, rotate = false) {
-    if (!f || busy) return;
+  async function load(source?: File | string, rotate = false) {
+    if (!source) return;
     stop();
+    const version = invalidateReview();
+    setPreparing(true);
     try {
+      const f = typeof source === "string"
+        ? new File([await (await fetch(source)).blob()], "worksheet.jpg", { type: "image/jpeg" })
+        : source;
       const url = await prepare(f, rotate);
+      if (version !== revision.current) return;
       pic(url);
-      warn("");
-      set(["", ""]);
+      pick(-1);
+      extracted([]);
+      setWork(["", ""]);
       if (!demo)
         run("scan", { image: url }, (r) => {
           extracted(r.lines);
-          set(
+          setWork(
             r.lines.length
               ? r.lines.map((l: { latex: string }) => l.latex)
               : ["", ""],
           );
         });
     } catch {
-      warn("Choose a JPG, PNG or WebP up to 10 MB.");
+      if (version === revision.current) warn("Choose a JPG, PNG or WebP up to 10 MB.");
+    } finally {
+      if (version === revision.current) setPreparing(false);
     }
   }
   async function capture() {
@@ -154,12 +196,7 @@ export default function Workspace() {
   }
   const idx = result?.index ?? -2;
   function resume() {
-    if (fixed) set(work.map((line, i) => (i === idx ? fix : line)));
-    show(undefined);
-    hint(0);
-    type("");
-    success(undefined);
-    warn("");
+    editSteps(fixed ? work.map((line, i) => (i === idx ? fix : line)) : work);
     requestAnimationFrame(() => {
       const inputs = document.querySelectorAll<HTMLInputElement>(".line input");
       inputs[
@@ -192,9 +229,8 @@ export default function Workspace() {
       );
       return;
     }
-    warn("");
-    set(updated);
-    if (lines.length !== end - i) extracted([]);
+    editSteps(updated);
+    if (scan.length) extracted([...scan.slice(0, i), ...lines.map(() => null), ...scan.slice(end)]);
   }
   return (
     <>
@@ -208,13 +244,7 @@ export default function Workspace() {
             <button
               className="primary"
               disabled={busy || !work.length || work.some((v) => !v.trim())}
-              onClick={() =>
-                run("diagnose", { work }, (r) => {
-                  if (judge)
-                    tourEvent(r.index < 0 || r.uncertain ? -1 : r.skill);
-                  show(r);
-                })
-              }
+              onClick={checkSteps}
             >
               {l("Check sample", "Revisar muestra")} <ArrowRight />
             </button>
@@ -226,7 +256,11 @@ export default function Workspace() {
         type="file"
         accept="image/jpeg,image/webp,image/png"
         ref={file}
-        onChange={(e) => load(e.target.files?.[0])}
+        onChange={(e) => {
+          const image = e.currentTarget.files?.[0];
+          e.currentTarget.value = "";
+          void load(image);
+        }}
       />
       <input
         hidden
@@ -234,7 +268,11 @@ export default function Workspace() {
         accept="image/*"
         capture="environment"
         ref={camera}
-        onChange={(e) => load(e.target.files?.[0])}
+        onChange={(e) => {
+          const image = e.currentTarget.files?.[0];
+          e.currentTarget.value = "";
+          void load(image);
+        }}
       />
       <div hidden={!live}>
         <video muted autoPlay playsInline ref={video} />
@@ -245,11 +283,12 @@ export default function Workspace() {
             c.width = v.videoWidth;
             c.height = v.videoHeight;
             c.getContext("2d")!.drawImage(v, 0, 0);
-            c.toBlob(
-              (b) => b && load(new File([b], "photo.jpg", { type: b.type })),
-              "image/jpeg",
-            );
             stop();
+            const generation = captureGeneration.current;
+            c.toBlob((blob) => {
+              if (blob && generation === captureGeneration.current)
+                void load(new File([blob], "photo.jpg", { type: blob.type }));
+            }, "image/jpeg");
           }}
         >
           {l("Take photo", "Tomar foto")}
@@ -323,9 +362,8 @@ export default function Workspace() {
                 <button
                   onClick={() => {
                     stop();
-                    set(["", ""]);
+                    editSteps(["", ""]);
                     pick(-1);
-                    warn("");
                   }}
                 >
                   {l("Type steps", "Escribir")}
@@ -391,8 +429,7 @@ export default function Workspace() {
                   onClick={() => {
                     stop();
                     pick(i);
-                    set([first, ...rest]);
-                    warn("");
+                    editSteps([first, ...rest]);
                   }}
                 >
                   <span className="paper">{first}</span>
@@ -490,8 +527,7 @@ export default function Workspace() {
                   onClick={() => {
                     stop();
                     pick(i);
-                    set(lines);
-                    warn("");
+                    editSteps(lines);
                   }}
                 >
                   {es ? ["Distribución", "Fracciones", "Signos"][i] : name}
@@ -518,24 +554,12 @@ export default function Workspace() {
                     src={image}
                     alt={l("Submitted math", "Trabajo enviado")}
                   />
-                  {!result && (
-                    <button
-                      disabled={busy}
-                      onClick={async () =>
-                        load(
-                          new File(
-                            [await (await fetch(image)).blob()],
-                            "turn.jpg",
-                            { type: "image/jpeg" },
-                          ),
-                          true,
-                        )
-                      }
-                    >
-                      <RotateCw />
-                      {l("Rotate", "Girar")}
-                    </button>
-                  )}
+                  <div className="actions">
+                    {!result && <button disabled={preparing} onClick={() => void load(image, true)}>
+                      <RotateCw />{l("Rotate", "Girar")}
+                    </button>}
+                    <button onClick={() => file.current?.click()}>{l("Replace image", "Cambiar imagen")}</button>
+                  </div>
                 </>
               ) : (
                 <div className={"tint" + sample}>
@@ -555,15 +579,11 @@ export default function Workspace() {
               </h2>
               {!result && (
                 <p>
-                  {image && demo
-                    ? l(
-                        "Demo mode · Type your work below.",
-                        "Modo demo · Escribe tus pasos abajo.",
-                      )
-                    : l(
-                        "Edit any misread lines before checking.",
-                        "Corrige la transcripción antes de continuar.",
-                      )}
+                  {image ? l(
+                    "Compare each line with your image. Check minus signs, numbers, and any missing steps.",
+                    "Compara cada línea con tu imagen. Revisa los signos menos, los números y los pasos que falten.",
+                  ) : l("Review your steps before checking.", "Revisa tus pasos antes de continuar.")}
+                  {image && demo && l(" Type the lines from your image below.", " Escribe abajo las líneas de tu imagen.")}
                 </p>
               )}
               {!result && !judge && (
@@ -612,7 +632,7 @@ export default function Workspace() {
                           event.preventDefault();
                           if (!work[i].trim()) return;
                           if (i === work.length - 1 && work.length < 20)
-                            set([...work, ""]);
+                            editSteps([...work, ""]);
                           requestAnimationFrame(() =>
                             document
                               .querySelectorAll<HTMLInputElement>(".line input")
@@ -622,7 +642,7 @@ export default function Workspace() {
                         maxLength={200}
                         placeholder={l("Step ", "Paso ") + (i + 1)}
                         onChange={(e) =>
-                          set(
+                          editSteps(
                             work.map((l, j) => (i === j ? e.target.value : l)),
                           )
                         }
@@ -634,7 +654,10 @@ export default function Workspace() {
                     <button
                       disabled={busy}
                       aria-label={l("Remove step ", "Eliminar paso ") + (i + 1)}
-                      onClick={() => set(work.filter((_, j) => j !== i))}
+                      onClick={() => {
+                        editSteps(work.filter((_, j) => j !== i));
+                        extracted(scan.filter((_, j) => j !== i));
+                      }}
                     >
                       <X />
                     </button>
@@ -653,23 +676,17 @@ export default function Workspace() {
                 <div className="actions">
                   <button
                     disabled={busy || work.length >= 20}
-                    onClick={() => set([...work, ""])}
+                    onClick={() => editSteps([...work, ""])}
                   >
                     <Plus />
                     {l("Add line", "Añadir línea")}
                   </button>
                   <button
-                    className="primary"
+                    className="primary transcription-check"
                     disabled={busy || work.some((l) => !l.trim())}
-                    onClick={() =>
-                      run("diagnose", { work }, (r) => {
-                        if (judge)
-                          tourEvent(r.index < 0 || r.uncertain ? -1 : r.skill);
-                        show(r);
-                      })
-                    }
+                    onClick={checkSteps}
                   >
-                    {l("Check steps", "Revisar pasos")} <ArrowRight />
+                    {image ? l("Confirm transcription and check", "Confirmar transcripción y revisar") : l("Check steps", "Revisar pasos")} <ArrowRight />
                   </button>
                 </div>
               )}
@@ -683,7 +700,7 @@ export default function Workspace() {
                     : l("Edit transcription", "Editar transcripción")}
                 </button>
               )}
-              {accounts && work.some((line) => line.trim()) && (
+              {accounts && (!image || confirmed) && work.some((line) => line.trim()) && (
                 <button disabled={busy || savingCopy} onClick={() => void savePrivateCopy()}>
                   {savingCopy ? l("Saving…", "Guardando…") : l("Save private copy", "Guardar copia privada")}
                 </button>
@@ -806,6 +823,7 @@ export default function Workspace() {
                     value={fix}
                     disabled={busy}
                     onChange={(e) => {
+                      cancel();
                       type(e.target.value);
                       success(undefined);
                     }}
@@ -836,6 +854,7 @@ export default function Workspace() {
           )}
         </>
       )}
+      {preparing && <p role="status">{l("Preparing image…", "Preparando imagen…")}</p>}
       {notice}
     </>
   );

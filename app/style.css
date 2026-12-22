@@ -197,6 +197,12 @@ small svg {
   margin: 24px 0;
   flex-wrap: wrap;
 }
+.transcription-check {
+  max-width: 100%;
+  white-space: normal;
+  text-align: start;
+}
+.transcription-check svg { flex-shrink: 0; }
 .drop small {
   margin-top: 4px;
 }
