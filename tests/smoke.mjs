@@ -16,8 +16,37 @@ try {
     });
     assert.equal(response.status(), 404);
   }
+  await page.route("**/api/learn", (route) => route.fulfill({
+    json: { configured: false, registration: false },
+  }), { times: 1 });
+  await page.goto(base);
+  await page.getByRole("heading", { name: "Find where the math went wrong." }).waitFor();
+  const signIn = page.getByRole("button", { name: "Sign in", exact: true });
+  await signIn.focus();
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Classroom account" });
+  await dialog.getByText(/Classroom sign-in is unavailable/).waitFor();
+  assert.equal(await page.getByRole("button", { name: "Create account" }).count(), 0);
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  assert.ok(await signIn.evaluate((button) => button === document.activeElement));
+  await page.getByRole("link", { name: "Try the worksheet checker" }).click();
+  await page.waitForURL(base + "/workspace");
+  await page.locator(".drop").waitFor();
+
+  await page.route("**/api/learn", (route) => route.fulfill({ status: 503, json: { error: "Unavailable" } }), { times: 1 });
+  await page.goto(base);
+  await signIn.click();
+  await dialog.getByRole("alert").waitFor();
+  await page.route("**/api/learn", (route) => route.fulfill({
+    json: { configured: true, registration: false, signedIn: false },
+  }), { times: 1 });
+  await dialog.getByRole("button", { name: "Retry", exact: true }).click();
+  await dialog.getByLabel("Email", { exact: true }).waitFor();
+  assert.equal(await dialog.getByRole("button", { name: "Create account" }).count(), 0);
+
   for (const [i, answer] of ["2x+6=14", "3/6+2/6", "7+4+2"].entries()) {
-    await page.goto(base);
+    await page.goto(base + "/workspace");
     assert.equal(await page.locator('nav a[href="/practice"]').count(), 0);
     await page.locator(".example").nth(i).click();
     await page.getByText("Check steps").click();
@@ -38,6 +67,9 @@ try {
   await page.getByRole("button", { name: "English" }).click();
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto(base);
+  await page.getByRole("heading", { name: "Find where the math went wrong." }).waitFor();
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.getByRole("link", { name: "Try the worksheet checker" }).click();
   await page.locator(".drop").waitFor();
   assert(
     await page.evaluate(

@@ -14,7 +14,7 @@ try {
       }),
     }),
   );
-  await p.goto(process.argv[2] || "http://localhost:3260", {
+  await p.goto((process.argv[2] || "http://localhost:3260") + "/workspace", {
     waitUntil: "networkidle",
   });
   await click("Type steps");

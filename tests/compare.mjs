@@ -4,7 +4,7 @@ const browser = await chromium.launch();
 try {
   const page = await browser.newPage({ viewport: { width: 375, height: 812 } });
   const url = process.argv[2] || "http://localhost:3252";
-  await page.goto(url, { waitUntil: "networkidle" });
+  await page.goto(url + "/workspace", { waitUntil: "networkidle" });
   await page.locator('a[href="/compare"]').first().click();
   await page.getByText("See the steps").click();
   await page.locator("button.pathLine").first().click();

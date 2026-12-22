@@ -176,7 +176,7 @@ export default function Impact() {
           )}
         </strong>
       </section>
-      <div className="split policies">
+      <div className="split policies" id="privacy">
         {policies.map(([name, text], i) => {
           const Icon = [LockKeyhole, ShieldCheck, Users, Accessibility][i];
           return (

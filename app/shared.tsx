@@ -175,7 +175,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
                       ChartNoAxesColumn,
                       ShieldCheck,
                     ][i],
-                    href = ["/", judge ? "/teacher?judge=1" : "/classroom", "/impact"][i];
+                    href = ["/workspace", judge ? "/teacher?judge=1" : "/classroom", "/impact"][i];
                   const active = path === href || (i === 1 && path === "/teacher");
                   return (
                     <a
@@ -186,14 +186,14 @@ export function Shell({ children }: { children: React.ReactNode }) {
                     >
                       <Icon />
                       {es
-                        ? ["Inicio", "Clase", "Impacto"][i]
+                        ? ["Espacio de trabajo", "Clase", "Impacto"][i]
                         : label}
                     </a>
                   );
                 },
               )}
             </nav>
-            {!session.accounts && <div className="relative">
+            {path !== "/" && !session.accounts && <div className="relative">
               <button
                 className="room"
                 aria-expanded={open}

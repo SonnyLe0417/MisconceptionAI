@@ -8,7 +8,7 @@ import { resolve, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { chromium } from "playwright";
 
-const out = resolve("output/remediation");
+const out = resolve(process.env.QA_OUTPUT || "output/remediation");
 const browserPath = resolve("node_modules/.audit-browser");
 await mkdir(out, { recursive: true });
 const base = "http://127.0.0.1:3281",
@@ -285,7 +285,7 @@ try {
       const ctx = await browser.newContext({ permissions: ["camera"] });
       try {
         const p = await ctx.newPage();
-        await p.goto(base);
+        await p.goto(base + "/workspace");
         await p.getByRole("button", { name: "Use camera" }).click();
         await p.waitForFunction(
           () => document.querySelector("video")?.videoWidth > 0,
@@ -320,7 +320,7 @@ try {
             (route) => route.fulfill(errorResponse),
             { times: 1 },
           );
-          await p.goto(base);
+          await p.goto(base + "/workspace");
           await p.locator(".example").first().click();
           await p.getByText("Check steps", { exact: true }).click();
           await p.getByRole("button", { name: "Retry", exact: true }).click();

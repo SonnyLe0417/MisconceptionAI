@@ -202,7 +202,7 @@ export default function Classroom() {
     <div className="learning-heading">
       <h1>Classroom</h1>
       <div className="actions">
-        <a href="/">Worksheet checker</a>
+        <a href="/workspace">Worksheet checker</a>
         {profile && <button disabled={busy} onClick={() => setSettings(!settings)}>{settings ? "Close account settings" : "Account settings"}</button>}
         {session?.signedIn && <button disabled={busy} onClick={() => void run(async () => {
           await classroomRequest("signout"); setSettings(false); setJoinCode(""); await refresh();

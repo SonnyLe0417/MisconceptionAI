@@ -1,15 +1,20 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useLanguage } from "../locale";
 import { classroomRequest, value, type Run } from "./client";
 
 export type Profile = { id: string; name: string; role: "teacher" | "student"; deleting: boolean };
 export type Session = { configured: boolean; registration: boolean; signedIn?: boolean; profile?: Profile | null };
 
-export function AccountForm({ session, busy, run, refresh, notice }: {
+export function AccountForm({ session, busy, run, refresh, notice, initialMode = "signin" }: {
   session: Session; busy: boolean; run: Run; refresh: () => Promise<void>; notice: (message: string) => void;
+  initialMode?: "signin" | "signup";
 }) {
-  const [mode, setMode] = useState<"signin" | "signup" | "verify" | "recover" | "reset">("signin");
+  const { l } = useLanguage();
+  const [mode, setMode] = useState<"signin" | "signup" | "verify" | "recover" | "reset">(
+    session.registration ? initialMode : "signin",
+  );
   const [email, setEmail] = useState("");
   const [seconds, setSeconds] = useState(0);
   useEffect(() => {
@@ -23,16 +28,16 @@ export function AccountForm({ session, busy, run, refresh, notice }: {
         await classroomRequest("recover", { email });
         setMode("reset");
         setSeconds(60);
-        notice("If the account exists, a recovery code will arrive by email.");
+        notice(l("If the account exists, a recovery code will arrive by email.", "Si la cuenta existe, recibirás un código de recuperación por correo."));
       } else if (mode === "signup") {
         await classroomRequest("signup", { email, password: value(fields, "password") });
         setMode("verify");
         setSeconds(60);
-        notice("Check your email for a verification code.");
+        notice(l("Check your email for a verification code.", "Busca el código de verificación en tu correo."));
       } else if (mode === "reset") {
         await classroomRequest("reset", { email, code: value(fields, "code"), password: value(fields, "password") });
         setMode("signin");
-        notice("Password changed. Sign in with your new password.");
+        notice(l("Password changed. Sign in with your new password.", "Contraseña cambiada. Inicia sesión con tu nueva contraseña."));
       } else {
         await classroomRequest(mode, {
           email,
@@ -42,35 +47,41 @@ export function AccountForm({ session, busy, run, refresh, notice }: {
       }
     });
   }
-  const title = { signin: "Sign in", signup: "Create an account", verify: "Verify your email", recover: "Recover your account", reset: "Set a new password" }[mode];
+  const title = {
+    signin: l("Sign in", "Iniciar sesión"),
+    signup: l("Create an account", "Crear una cuenta"),
+    verify: l("Verify your email", "Verifica tu correo"),
+    recover: l("Recover your account", "Recupera tu cuenta"),
+    reset: l("Set a new password", "Elige una nueva contraseña"),
+  }[mode];
   return (
     <section className="card learning-panel">
       <h2>{title}</h2>
       <form key={mode} onSubmit={(event) => { event.preventDefault(); void submit(new FormData(event.currentTarget)); }}>
         <fieldset disabled={busy} className="learning-fields">
-          <label>Email<input type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} /></label>
+          <label>{l("Email", "Correo electrónico")}<input name="email" type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} /></label>
           {(mode === "verify" || mode === "reset") && (
-            <label>Email code<input name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6,10}" required /></label>
+            <label>{l("Email code", "Código de correo")}<input name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6,10}" required /></label>
           )}
           {(mode === "signin" || mode === "signup" || mode === "reset") && (
-            <label>{mode === "reset" ? "New password" : "Password"}<input name="password" type="password" autoComplete={mode === "signin" ? "current-password" : "new-password"} required minLength={mode === "signin" ? 1 : 10} maxLength={72} /></label>
+            <label>{mode === "reset" ? l("New password", "Nueva contraseña") : l("Password", "Contraseña")}<input name="password" type="password" autoComplete={mode === "signin" ? "current-password" : "new-password"} required minLength={mode === "signin" ? 1 : 10} maxLength={72} /></label>
           )}
-          <button className="primary">{busy ? "Please wait…" : title}</button>
+          <button className="primary">{busy ? l("Please wait…", "Espera un momento…") : title}</button>
         </fieldset>
       </form>
       <div className="actions mt-4">
-        {mode !== "signin" && <button disabled={busy} onClick={() => setMode("signin")}>Back to sign in</button>}
+        {mode !== "signin" && <button disabled={busy} onClick={() => setMode("signin")}>{l("Back to sign in", "Volver al inicio de sesión")}</button>}
         {mode === "signin" && <>
-          {session.registration && <button onClick={() => setMode("signup")} disabled={busy}>Create account</button>}
-          <button onClick={() => setMode("recover")} disabled={busy}>Forgot password</button>
-          <button onClick={() => setMode("verify")} disabled={busy}>Enter verification code</button>
+          {session.registration && <button onClick={() => setMode("signup")} disabled={busy}>{l("Create account", "Crear cuenta")}</button>}
+          <button onClick={() => setMode("recover")} disabled={busy}>{l("Forgot password", "Olvidé mi contraseña")}</button>
+          <button onClick={() => setMode("verify")} disabled={busy}>{l("Enter verification code", "Ingresar código de verificación")}</button>
         </>}
         {(mode === "verify" || mode === "reset") && (mode === "reset" || session.registration) &&
           <button disabled={busy || !email || seconds > 0} onClick={() => void run(async () => {
             await classroomRequest(mode === "verify" ? "resend" : "recover", { email });
             setSeconds(60);
-            notice("Check your email for a new code.");
-          })}>{seconds ? `Resend in ${seconds}s` : "Resend code"}</button>}
+            notice(l("Check your email for a new code.", "Busca el nuevo código en tu correo."));
+          })}>{seconds ? l(`Resend in ${seconds}s`, `Reenviar en ${seconds} s`) : l("Resend code", "Reenviar código")}</button>}
       </div>
     </section>
   );

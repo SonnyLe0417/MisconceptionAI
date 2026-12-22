@@ -18,7 +18,7 @@ try {
     assert.ok(widths[0] <= widths[1], JSON.stringify(widths));
   }
   const text = (s) => page.getByText(s, { exact: true });
-  await page.goto(base);
+  await page.goto(base + "/workspace");
   await page.getByText("Draw / Whiteboard").click();
   const canvas = page.locator("canvas"),
     box = await canvas.boundingBox();

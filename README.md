@@ -9,7 +9,7 @@ npm run setup
 npm run dev
 ```
 
-Open http://localhost:3000 for the synthetic demo. Setup creates the SQLite file, applies the Prisma schema, and generates the client. The demo dashboard builds its sample data in memory and receives no worksheet events.
+Open http://localhost:3000 for the homepage. Choose **Try the worksheet checker** to open `/workspace` as a guest, or **Judge Demo Mode** for the guided sample. Setup creates the SQLite file, applies the Prisma schema, and generates the client. The demo dashboard builds its sample data in memory and receives no worksheet events.
 
 ## Verification
 
@@ -38,7 +38,7 @@ Connected mode requires classroom membership, durable storage, and a server-only
 
 Demo mode works without credentials. For private classrooms use the local SQLite schema or apply prisma/hosted.sql as an administrator in Supabase. Set SUPABASE_URL and a server-only SUPABASE_SECRET_KEY for hosted private rooms. Reapply the hosted SQL when upgrading from an earlier release. It updates the diagnosis function so a repeated check can replace the category while keeping the event and any recorded correction. It also revokes the old public RPC grants and preserves legacy rows for archival use. The API excludes those rows because their ownership and category are unverified. Back up data before schema changes. A web app rollback should keep the legacy grants revoked.
 
-The account-based Classroom uses a separate, additive [Supabase setup and rollout guide](supabase/README.md). Existing local roster records remain separate. The public worksheet checker and Judge Demo run without account credentials.
+Sign in from the homepage to open your Classroom. Account setup and registration are covered in the [Supabase setup and rollout guide](supabase/README.md). Existing local roster records remain separate. The public worksheet checker and Judge Demo run without account credentials.
 
 Set CLASSROOM_SESSION_SECRET to a randomly generated base64url secret of at least 32 bytes. Set CLASSROOM_MEMBERS_JSON to an array of entries with \`room\`, \`member\`, \`role\` and \`digest\`. Use a stable pseudonymous member ID and role \`student\` or \`teacher\`. Generate one independent random 32-byte base64url credential per member and store its SHA-256 hex digest in the roster. Share the credential privately with that member. The room menu joins and leaves a classroom. A signed session cookie lasts eight hours, uses HttpOnly and SameSite=Strict, and requires HTTPS outside loopback. Remove or rotate a roster entry to revoke access, and redeploy when configuration changes.
 

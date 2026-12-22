@@ -63,7 +63,7 @@ try {
     "A lost a term while distributing. B divided correctly, then changed only one side. Each gets a different question.",
     [".paths"],
   );
-  await p.goto(url, { waitUntil: "networkidle" });
+  await p.goto(url + "/workspace", { waitUntil: "networkidle" });
   await shot(
     "The classroom problem",
     "A wrong answer can hide several good steps. How can a teacher find the first misunderstanding on every worksheet?",
