@@ -57,10 +57,6 @@ export function AccountMenu({ judge }: { judge: boolean }) {
         {profile && <div className="profile-menu-name"><strong>{profile.name}</strong>{profile.username && <div>@{profile.username}</div>}</div>}
         <a href="/profile">{l("Profile", "Perfil")}</a>
         <a href="/settings">{l("Settings", "Configuración")}</a>
-        <details className="profile-menu-preferences">
-          <summary>{l("Display settings", "Ajustes de pantalla")}</summary>
-          <DisplaySettings />
-        </details>
         <button type="button" onClick={() => void signOut()} disabled={busy}>{l("Sign out", "Cerrar sesión")}</button>
         {error && <p role="alert">{error}</p>}
       </>}

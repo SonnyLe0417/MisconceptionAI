@@ -43,8 +43,6 @@
   border-radius: .45rem;
 }
 .profile-menu-panel > a:hover { color: var(--blue); text-decoration: underline; }
-.profile-menu-preferences { padding: .55rem; }
-.profile-menu-preferences > summary { cursor: pointer; }
 .profile-demo-exit,
 .profile-text-link { color: var(--blue); text-decoration: underline; text-underline-offset: .2em; }
 .profile-avatar {
