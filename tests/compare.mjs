@@ -11,7 +11,9 @@ try {
   await page.locator("button.pathLine").last().click();
   await page.getByText("Reveal diagnoses").click();
   assert.equal(await page.getByText("You picked this step too.").count(), 2);
+  await page.locator(".profile-menu > summary").click();
   await page.getByText("Español").click();
+  await page.keyboard.press("Escape");
   assert.equal(await page.locator(".pathFeedback").count(), 2);
   assert.ok(
     await page.evaluate(

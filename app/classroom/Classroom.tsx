@@ -2,7 +2,11 @@
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { skills } from "../../lib/taxonomy";
-import { AccountForm, AccountSettings, Onboard, type Session } from "./Account";
+import { AccountForm, Onboard } from "./Account";
+import { useAccount } from "../AccountState";
+import { ProfileSummary } from "../ProfileAvatar";
+import { useLanguage } from "../locale";
+import type { ClassroomProfile } from "../../lib/profile";
 import { classroomRequest, ClassroomError, value, type Run } from "./client";
 import Worksheet, { type WorksheetData } from "./Worksheet";
 import "./classroom.css";
@@ -10,7 +14,7 @@ import "./classroom.css";
 type Room = { id: string; name: string; description: string; archived: boolean; owner?: boolean };
 type Assignment = { id: string; title: string; instructions: string; due: string | null; state: string; attachment: boolean; status: string | null; counts: Record<string, number> | null };
 type Member = { id: string; name: string; status: string; turnedIn: number; reviewed: number };
-type RoomData = { room: Room; owner: boolean; hasCode: boolean; assignments: Assignment[]; roster: Member[] | null; misconceptions: { skill: number; total: number }[] | null };
+type RoomData = { room: Room; owner: boolean; hasCode: boolean; assignments: Assignment[]; roster: Member[] | null; members: ClassroomProfile[]; misconceptions: { skill: number; total: number }[] | null };
 type HomeData = { rooms: Room[]; independent: { id: string; title: string }[]; progress: { skill: number; verified: number }[] };
 type Version = { version: number; lines: string[]; review: string | null; feedback: string | null; submitted_at: string };
 type Submission = { id: string; name: string; status: string; versions: Version[] };
@@ -129,10 +133,10 @@ function AssignmentPanel({ item, room, busy, change, openWork, run }: {
 }
 
 export default function Classroom() {
-  const [session, setSession] = useState<Session>();
+  const { l } = useLanguage();
+  const { session, refreshAccount, clearAccount } = useAccount();
   const [home, setHome] = useState<HomeData>();
   const [view, setView] = useState<View>({ mode: "home" });
-  const [settings, setSettings] = useState(false);
   const [joinCode, setJoinCode] = useState("");
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
@@ -140,8 +144,7 @@ export default function Classroom() {
   const pending = useRef(false);
 
   async function refresh() {
-    const account = await classroomRequest<Session>();
-    setSession(account);
+    const account = await refreshAccount();
     if (account.profile && !account.profile.deleting) setHome(await classroomRequest<HomeData>("list"));
     else { setHome(undefined); setView({ mode: "home" }); }
   }
@@ -149,12 +152,10 @@ export default function Classroom() {
   async function openRoom(id: string) {
     setView({ mode: "room", data: await classroomRequest<RoomData>("room", { id }) });
     setJoinCode("");
-    setSettings(false);
   }
 
   async function openWork(id: string, returnRoom?: string) {
     setView({ mode: "work", data: await classroomRequest<WorksheetData>("work", { id }), returnRoom });
-    setSettings(false);
   }
 
   const run: Run = async (work) => {
@@ -167,10 +168,9 @@ export default function Classroom() {
     catch (exception) {
       setError(exception instanceof Error ? exception.message : "Could not complete this action.");
       if (exception instanceof ClassroomError && exception.status === 401 && session?.signedIn) {
-        setSession({ ...session, signedIn: false, profile: null });
+        clearAccount();
         setHome(undefined);
         setView({ mode: "home" });
-        setSettings(false);
         setJoinCode("");
         setError("Your session expired. Sign in again.");
       }
@@ -198,15 +198,13 @@ export default function Classroom() {
 
   const profile = session?.profile;
   const room = view.mode === "room" ? view.data : null;
+  const roomTeacher = room?.members?.find(member => member.role === "teacher");
+  const classmates = room?.members?.filter(member => member.role === "student" && member.id !== profile?.id) ?? [];
   return <div className="learning">
     <div className="learning-heading">
       <h1>Classroom</h1>
       <div className="actions">
         <a href="/workspace">Worksheet checker</a>
-        {profile && <button disabled={busy} onClick={() => setSettings(!settings)}>{settings ? "Close account settings" : "Account settings"}</button>}
-        {session?.signedIn && <button disabled={busy} onClick={() => void run(async () => {
-          await classroomRequest("signout"); setSettings(false); setJoinCode(""); await refresh();
-        })}>Sign out</button>}
       </div>
     </div>
     {busy && <p role="status">Please wait…</p>}
@@ -219,8 +217,8 @@ export default function Classroom() {
     </section>}
     {session?.configured && !session.signedIn && <AccountForm session={session} busy={busy} run={run} refresh={refresh} notice={setMessage} />}
     {session?.signedIn && !profile && <Onboard busy={busy} run={run} refresh={refresh} />}
-    {profile && (settings || profile.deleting) && <AccountSettings profile={profile} busy={busy} run={run} refresh={refresh} notice={setMessage} />}
-    {profile && !profile.deleting && !settings && <>
+    {profile?.deleting && <a href="/settings">Finish deleting your account in Settings</a>}
+    {profile && !profile.deleting && <>
       {view.mode !== "home" && <button disabled={busy} onClick={() => void run(async () => {
         if (view.mode === "work" && view.returnRoom) await openRoom(view.returnRoom);
         else { await refresh(); setView({ mode: "home" }); setJoinCode(""); }
@@ -284,7 +282,8 @@ export default function Classroom() {
             <h3 className="mt-4">Student roster</h3>
             {!room.roster?.length && <p>No students have joined.</p>}
             <ul className="learning-list">{room.roster?.map((member) => <li key={member.id}>
-              <div><strong>{member.name}</strong><br /><small>{member.status} · {member.turnedIn} turned in · {member.reviewed} reviewed</small></div>
+              <div><ProfileSummary profile={room.members?.find(person => person.id === member.id) ?? member} room={room.room.id} />
+                <small>{member.status} · {member.turnedIn} turned in · {member.reviewed} reviewed</small></div>
               {member.status === "active" && !room.room.archived && <button disabled={busy} onClick={() => {
                 if (window.confirm("Remove this student from the classroom?")) void run(() => changeRoom("remove", { id: room.room.id, student: member.id }, "Student removed."));
               }}>Remove</button>}
@@ -292,11 +291,24 @@ export default function Classroom() {
             <h3 className="mt-4">Misconceptions in turned-in work</h3>
             {room.misconceptions?.length ? <ul>{room.misconceptions.map(({ skill, total }) => <li key={skill}>{skills[skill]?.[0]} · {total}</li>)}</ul> :
               <p>No confirmed misconceptions in turned-in work yet.</p>}
-          </> : <button disabled={busy} onClick={() => {
+          </> : <><button disabled={busy} onClick={() => {
             if (window.confirm("Leave this classroom? Access to class worksheets will end.")) void run(async () => {
               await classroomRequest("leave", { id: room.room.id }); await refresh(); setView({ mode: "home" });
             });
-          }}>Leave classroom</button>}
+          }}>Leave classroom</button>
+          {roomTeacher && !room.room.archived && <section className="classmate-section">
+            <h3>{l("Teacher", "Docente")}</h3>
+            <ProfileSummary profile={roomTeacher} room={room.room.id} />
+          </section>}
+          {!room.room.archived && <section className="classmate-section" aria-labelledby="classmate-heading">
+            <h3 id="classmate-heading">{l("Classmates", "Compañeros de clase")}</h3>
+            {classmates.length ? <ul className="learning-list">
+              {classmates.map(member => <li key={member.id}>
+                <ProfileSummary profile={member} room={room.room.id} />
+              </li>)}
+            </ul> : <p>{l("No classmates have joined yet.", "Aún no se han unido compañeros.")}</p>}
+          </section>}
+          </>}
         </section>
         <section className="learning-stack">
           <h2>Worksheets</h2>

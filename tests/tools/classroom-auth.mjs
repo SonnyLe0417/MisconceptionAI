@@ -3,6 +3,8 @@ import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { setTimeout as wait } from "node:timers/promises";
 import { chromium, request } from "playwright";
+import sharp from "sharp";
+import { verifyProfileLayouts, verifyProfileZoom } from "./profile-layout.mjs";
 
 const base = process.env.CLASSROOM_TEST_URL || "http://127.0.0.1:3331";
 const mail = process.env.CLASSROOM_TEST_MAIL || "http://127.0.0.1:54384";
@@ -72,6 +74,7 @@ try {
   const teacher = await account("Teacher-A", "teacher");
   const outsider = await account("Teacher-B", "teacher");
   const student = await account("Student-A", "student", true);
+  const classmate = await account("Student-B", "student");
   await call(student.client, "rename", { name: "Verified student" });
   assert.equal((await session(student.client)).profile.name, "Verified student");
   await call(student.client, "onboard", { name: "Attempted role edit", role: "teacher" });
@@ -81,8 +84,55 @@ try {
   assert.equal((await call(student.client, "join", { code: room.code })).id, room.id);
   await call(student.client, "join", { code: room.code });
   await call(student.client, "join", { code: extra.code });
+  await call(classmate.client, "join", { code: room.code });
   assert.equal((await call(student.client, "list")).rooms.length, 2);
   await call(outsider.client, "room", { id: room.id }, 403);
+  const studentId = (await session(student.client)).profile.id;
+  const profilePhoto = await sharp({ create: { width: 8, height: 8, channels: 3, background: "#6655dd" } }).png().toBuffer();
+  const otherPhoto = await sharp({ create: { width: 8, height: 8, channels: 3, background: "#559966" } }).png().toBuffer();
+  const profile = { name: "Verified student", username: "Learner_" + tag, bio: "I enjoy geometry.", pronouns: "they/them", shareBio: false, sharePronouns: false };
+  for (const [field, max, unit] of [["name", 80, "é"], ["username", 24, "a"], ["bio", 160, "🧮"], ["pronouns", 40, "í"]]) {
+    for (const n of [max - 1, max, max + 1])
+      await call(student.client, "save-profile", { ...profile, [field]: unit.repeat(n) }, n > max ? 400 : 200);
+  }
+  await call(student.client, "save-profile", { ...profile, photo: Buffer.from("not an uploaded image").toString("base64") }, 400);
+  await call(student.client, "save-profile", { ...profile, photo: Buffer.alloc(1_000_001).toString("base64") }, 400);
+  await call(guest, "save-profile", profile, 401);
+  await call(student.client, "save-profile", { ...profile, photo: profilePhoto.toString("base64") });
+  await call(classmate.client, "save-profile", { ...profile, username: profile.username.toUpperCase() }, 409);
+  const viewPeer = async () => {
+    const projection = await call(classmate.client, "room", { id: room.id });
+    assert.equal(projection.roster, null);
+    return projection.members.find(person => person.id === studentId);
+  };
+  const initialPhoto = await viewPeer();
+  assert.equal(initialPhoto.username, profile.username.toLowerCase());
+  assert.equal(initialPhoto.bio, undefined);
+  assert.equal(initialPhoto.pronouns, undefined);
+  assert.equal(initialPhoto.email, undefined);
+  const photoUrl = "/api/learn?photo=" + studentId;
+  const sharedPhoto = photoUrl + "&room=" + room.id;
+  const servedPhoto = await classmate.client.get(sharedPhoto);
+  assert.equal(servedPhoto.status(), 200);
+  assert.equal(servedPhoto.headers()["content-type"], "image/webp");
+  assert.equal(servedPhoto.headers()["cache-control"], "private, no-store");
+  assert.equal((await teacher.client.get(sharedPhoto)).status(), 200);
+  assert.equal((await classmate.client.get(photoUrl + "&room=" + extra.id)).status(), 403);
+  assert.equal((await outsider.client.get(sharedPhoto)).status(), 403);
+  assert.equal((await guest.get(sharedPhoto)).status(), 401);
+  assert.equal((await classmate.client.get(photoUrl)).status(), 403);
+  await call(student.client, "save-profile", { ...profile, shareBio: true, photo: otherPhoto.toString("base64") });
+  const replaced = await viewPeer();
+  assert.notEqual(replaced.photo, initialPhoto.photo);
+  assert.equal(replaced.bio, profile.bio);
+  assert.equal(replaced.pronouns, undefined);
+  await call(student.client, "save-profile", { ...profile, sharePronouns: true, photo: null });
+  const removed = await viewPeer();
+  assert.equal(removed.photo, undefined);
+  assert.equal(removed.bio, undefined);
+  assert.equal(removed.pronouns, profile.pronouns);
+  assert.equal((await classmate.client.get(sharedPhoto)).status(), 404);
+  await call(student.client, "save-profile", { ...profile, shareBio: true, sharePronouns: true, photo: profilePhoto.toString("base64") });
   const assignment = await call(teacher.client, "assignment-create", { id: room.id, title: "Algebra worksheet", instructions: "Show each step.", due: "2030-12-01" });
   await call(student.client, "assignment-start", assignment, 403);
   await call(teacher.client, "assignment-state", { ...assignment, state: "published" });
@@ -134,6 +184,38 @@ try {
   await studentForm.getByLabel("Password", { exact: true }).fill(password);
   await studentForm.getByRole("button", { name: "Sign in", exact: true }).click();
   await page.waitForURL(base + "/classroom");
+  await page.locator(".profile-menu > summary").click();
+  await page.getByRole("link", { name: "Profile", exact: true }).click();
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: base });
+  await page.evaluate(() => navigator.clipboard.writeText("Z"));
+  for (const [name, max] of [["Display name", 80], ["Username", 24], ["Bio (optional)", 160], ["Pronouns (optional)", 40]]) {
+    const input = page.getByLabel(name, { exact: true });
+    const original = await input.inputValue();
+    await input.fill("A".repeat(max - 1));
+    await page.getByText(`${max - 1} / ${max} characters`, { exact: true }).waitFor();
+    await input.press("End");
+    await input.press("Control+v");
+    await page.getByText(`${max} / ${max} characters`, { exact: true }).waitFor();
+    await input.press("Control+v");
+    await page.getByText(`${max + 1} / ${max} characters · over the limit`, { exact: true }).waitFor();
+    await page.getByRole("button", { name: "Save profile" }).click();
+    await page.getByText(/shorten the highlighted fields/i).waitFor();
+    await input.fill(original);
+  }
+  await page.getByLabel("Profile photo", { exact: true }).setInputFiles({ name: "profile.png", mimeType: "image/png", buffer: otherPhoto });
+  await page.getByRole("button", { name: "Save profile" }).click();
+  await page.getByText("Profile saved.", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Remove photo" }).click();
+  await page.getByRole("button", { name: "Save profile" }).click();
+  await page.getByText("Profile saved.", { exact: true }).waitFor();
+  assert.equal((await session(student.client)).profile.photo, null);
+  await call(student.client, "save-profile", {
+    name: "N".repeat(80), username: ("layout_" + tag).padEnd(24, "x"), bio: "B".repeat(160), pronouns: "P".repeat(40),
+    shareBio: true, sharePronouns: true, photo: profilePhoto.toString("base64"),
+  });
+  await verifyProfileLayouts(browser, base, await student.client.storageState(), await classmate.client.storageState(), "Algebra");
+  await verifyProfileZoom(base, await student.client.storageState());
+  await call(student.client, "save-profile", { ...profile, shareBio: true, sharePronouns: true });
   await page.goto(base + "/classroom?work=" + draft.id);
   await page.getByLabel("Your steps").waitFor();
   assert.equal(await page.getByLabel("Your steps").inputValue(), "3(x+4)=21\n3x+12=21");
@@ -177,14 +259,20 @@ try {
   await teacherPage.getByLabel("Account role").selectOption("teacher");
   await teacherPage.getByRole("button", { name: "Continue", exact: true }).click();
   await teacherPage.getByRole("button", { name: "Create classroom" }).waitFor();
+  await teacherPage.locator(".profile-menu > summary").click();
+  await teacherPage.getByRole("link", { name: "Profile", exact: true }).click();
+  await teacherPage.getByLabel("Username", { exact: true }).fill("teacher_" + tag);
+  await teacherPage.getByRole("button", { name: "Save profile" }).click();
+  await teacherPage.getByText("Profile saved.", { exact: true }).waitFor();
   await teacherPage.goto(base);
   const openClassroom = teacherPage.getByRole("link", { name: "Open Classroom" });
   await openClassroom.waitFor();
   assert.equal(teacherPage.url(), base + "/");
   assert.equal(await teacherPage.getByRole("button", { name: "Sign in", exact: true }).count(), 0);
   await openClassroom.click();
+  await teacherPage.locator(".profile-menu > summary").click();
   await teacherPage.getByRole("button", { name: "Sign out", exact: true }).click();
-  await teacherPage.getByRole("heading", { name: "Sign in", exact: true }).waitFor();
+  await teacherPage.waitForURL(base + "/");
   await teacherPage.goto(base);
   await teacherPage.getByRole("button", { name: "Sign in", exact: true }).click();
   await teacherForm.getByRole("button", { name: "Forgot password" }).click();
@@ -202,10 +290,17 @@ try {
   await call(browserTeacher, "delete", { password: replacement, confirmation: "DELETE" });
 
   await call(teacher.client, "archive", { id: room.id, archived: true });
+  assert.equal((await classmate.client.get(sharedPhoto)).status(), 403);
+  assert.deepEqual((await call(classmate.client, "room", { id: room.id })).members, []);
   assert.equal((await call(student.client, "work", draft)).readOnly, true);
   await call(teacher.client, "archive", { id: room.id, archived: false });
+  assert.equal((await classmate.client.get(sharedPhoto)).status(), 200);
+  await call(classmate.client, "leave", { id: room.id });
+  assert.equal((await classmate.client.get(sharedPhoto)).status(), 403);
   await call(teacher.client, "remove", { id: room.id, student: (await session(student.client)).profile.id });
   await call(student.client, "work", draft, 403);
+  assert.equal((await teacher.client.get(sharedPhoto)).status(), 404);
+  assert.equal((await teacher.client.get(photoUrl + "&room=" + extra.id)).status(), 200);
   await call(student.client, "leave", { id: extra.id });
   await call(student.client, "password", { password, nextPassword: replacement });
   await call(student.client, "signout");
@@ -233,6 +328,7 @@ try {
   await call(secondDevice, "list", {}, 401);
   await call(teacher.client, "delete", { password, confirmation: "DELETE" });
   await call(outsider.client, "delete", { password, confirmation: "DELETE" });
+  await call(classmate.client, "delete", { password, confirmation: "DELETE" });
   console.log("PASS homepage auth, Mailpit verification and recovery, scoped classrooms, progress sync, deletion and Judge isolation");
 } finally {
   if (browser) await browser.close();

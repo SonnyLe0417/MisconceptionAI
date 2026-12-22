@@ -8,7 +8,9 @@ import {
   Users,
 } from "lucide-react";
 import { Language, useLanguage } from "./locale";
-import { Play, Languages, Contrast, Type, ShieldCheck } from "lucide-react";
+import { ShieldCheck } from "lucide-react";
+import { AccountMenu } from "./AccountMenu";
+import { DisplayPreferences } from "./DisplaySettings";
 import { usePathname } from "next/navigation";
 import { tourEvent } from "../lib/tourEvent";
 import { read, save } from "../lib/device";
@@ -104,6 +106,11 @@ export function Shell({ children }: { children: React.ReactNode }) {
   }
   return (
     <Language.Provider value={es}>
+      <DisplayPreferences.Provider value={{ contrast, large,
+        setSpanish: (value) => { spanish(value); save("lang", value ? "es" : "en"); },
+        setContrast: (value) => { dark(value); save("contrast", value ? "1" : "0"); },
+        setLarge: (value) => { zoom(value); save("large", value ? "1" : "0"); },
+      }}>
       <Room.Provider
         value={{
           code,
@@ -118,48 +125,6 @@ export function Shell({ children }: { children: React.ReactNode }) {
           {l("Skip to content", "Ir al contenido")}
         </a>
         <header>
-          <div className="utilities">
-            <div className="wrap">
-              <button
-                aria-pressed={judge}
-                className="judgeSwitch"
-                onClick={() => location.assign(judge ? path : "/?judge=1")}
-              >
-                <Play size={16} />
-                {l("Judge Demo Mode", "Demo para jueces")}
-              </button>
-              <button
-                lang={es ? "en" : "es"}
-                onClick={() => {
-                  spanish(!es);
-                  save("lang", es ? "en" : "es");
-                }}
-              >
-                <Languages />
-                {es ? "English" : "Español"}
-              </button>
-              <button
-                aria-pressed={contrast}
-                onClick={() => {
-                  dark(!contrast);
-                  save("contrast", contrast ? "0" : "1");
-                }}
-              >
-                <Contrast />
-                {l("High contrast", "Alto contraste")}
-              </button>
-              <button
-                aria-pressed={large}
-                onClick={() => {
-                  zoom(!large);
-                  save("large", large ? "0" : "1");
-                }}
-              >
-                <Type />
-                {l("Large text", "Texto grande")}
-              </button>
-            </div>
-          </div>
           <div className="wrap flex items-center justify-between">
             <a href="/" className="brand">
               <i>
@@ -193,7 +158,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
                 },
               )}
             </nav>
-            {path !== "/" && !session.accounts && <div className="relative">
+            <div className="profile-header-tools">
+            {path !== "/" && path !== "/profile" && path !== "/settings" && !session.accounts && <div className="relative">
               <button
                 className="room"
                 aria-expanded={open}
@@ -267,12 +233,16 @@ export function Shell({ children }: { children: React.ReactNode }) {
                 </form>
               )}
             </div>}
+            {judge && <a className="profile-demo-exit" href={path === "/teacher" ? "/" : path}>{l("Exit demo", "Salir de la demo")}</a>}
+            <AccountMenu judge={judge} />
+            </div>
           </div>
         </header>
         <main id="content" className="wrap">
           {children}
         </main>
       </Room.Provider>
+      </DisplayPreferences.Provider>
     </Language.Provider>
   );
 }

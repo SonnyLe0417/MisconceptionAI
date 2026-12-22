@@ -16,6 +16,8 @@ try {
     localStorage.mastery0 = "0.68";
     localStorage.room = "TESTROOM";
   });
+  await page.locator(".profile-menu > summary").click();
+  await page.getByRole("link", { name: "All settings" }).click();
   await text("Judge Demo Mode").click();
   await text("Check sample").click();
   await page.locator(".bad").waitFor();
@@ -23,15 +25,17 @@ try {
   await text("How AI Diagnosed This").click();
   await text("MC-DISTRIBUTION").waitFor();
   await text("Passed: 0 final answers leaked").waitFor();
+  await page.locator(".profile-menu > summary").click();
   await text("Español").click();
+  await page.getByRole("checkbox", { name: "Alto contraste" }).check();
+  await text("Texto grande").click();
+  await page.keyboard.press("Escape");
   await text("Distribución incompleta")
     .or(page.getByText(/Paso 2 · Distribución/))
     .first()
     .waitFor();
   for (let i = 1; i <= 3; i++)
     await page.getByText(new RegExp("Pista " + i + " de 3")).click();
-  await text("Alto contraste").click();
-  await text("Texto grande").click();
   await page.getByLabel("Corregir paso 2").fill("2x+6=14");
   await text("Verificar").click();
   await page.getByText(/Corregiste el paso/).waitFor();

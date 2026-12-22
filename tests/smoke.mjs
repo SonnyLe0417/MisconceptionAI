@@ -65,9 +65,11 @@ try {
   console.log("corrections and warmup OK");
   await page.goto(base + "/impact");
   await page.getByText(/pseudonymous roster ID/).waitFor();
+  await page.locator(".profile-menu > summary").click();
   await page.getByRole("button", { name: "Español" }).click();
   await page.getByText(/Solo los docentes autorizados/).waitFor();
   await page.getByRole("button", { name: "English" }).click();
+  await page.keyboard.press("Escape");
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto(base);
   await page.getByRole("heading", { name: "Find where the math went wrong." }).waitFor();

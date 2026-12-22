@@ -95,14 +95,18 @@ try {
     "A classifier learns six patterns from 136 synthetic pairs of math steps. It compares nearby operators and how numbers carry over.",
     [".modelNote", ".safety"],
   );
+  await p.locator(".profile-menu > summary").click();
   await p.getByText("Español").click();
+  await p.keyboard.press("Escape");
   await p.locator(".explain summary").click();
   await shot(
     "Language access",
     "Switch to Spanish without losing the work or hints. The math stays the same, and students can still test their own revision.",
     ["main > section.card"],
   );
+  await p.locator(".profile-menu > summary").click();
   await p.getByText("English", { exact: true }).click();
+  await p.keyboard.press("Escape");
   await p.getByLabel("Fix Step 2").fill("2x+6=14");
   await p.getByRole("button", { name: "Check fix", exact: true }).click();
   await p.getByText("You corrected step 2", { exact: true }).waitFor();

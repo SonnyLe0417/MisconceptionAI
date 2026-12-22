@@ -40,7 +40,9 @@ try {
     ["6 / 6", "6 / 6", deferred + " / 6"],
   );
   await click("Start again");
+  await page.locator(".profile-menu > summary").click();
   await click("Español");
+  await page.keyboard.press("Escape");
   await page.getByText("Comparar decisiones", { exact: true }).waitFor();
   assert.ok(
     await page.evaluate(

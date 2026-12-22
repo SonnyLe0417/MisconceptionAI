@@ -2,9 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { useLanguage } from "../locale";
+import type { Profile } from "../../lib/profile";
 import { classroomRequest, value, type Run } from "./client";
 
-export type Profile = { id: string; name: string; role: "teacher" | "student"; deleting: boolean };
 export type Session = { configured: boolean; registration: boolean; signedIn?: boolean; profile?: Profile | null; localEmailInbox?: string };
 
 export function AccountForm({ session, busy, run, refresh, notice, initialMode = "signin" }: {
@@ -117,6 +117,7 @@ export function Onboard({ busy, run, refresh }: { busy: boolean; run: Run; refre
 export function AccountSettings({ profile, busy, run, refresh, notice }: {
   profile: Profile; busy: boolean; run: Run; refresh: () => Promise<void>; notice: (message: string) => void;
 }) {
+  const { l } = useLanguage();
   const [confirm, setConfirm] = useState(profile.deleting);
   const action = (name: string, fields: FormData, message: string) =>
     void run(async () => {
@@ -125,14 +126,8 @@ export function AccountSettings({ profile, busy, run, refresh, notice }: {
       if (name !== "password") await refresh();
     });
   return <section className="card learning-panel">
-    <h2>Account settings</h2>
+    <h2>{l("Account settings", "Configuración de la cuenta")}</h2>
     {!profile.deleting && <>
-      <form onSubmit={(event) => { event.preventDefault(); action("rename", new FormData(event.currentTarget), "Display name updated."); }}>
-        <fieldset disabled={busy} className="learning-fields">
-          <label>Display name<input name="name" defaultValue={profile.name} required maxLength={80} /></label>
-          <button>Save display name</button>
-        </fieldset>
-      </form>
       <form className="mt-4" onSubmit={(event) => {
         event.preventDefault();
         const form = event.currentTarget;
@@ -140,24 +135,24 @@ export function AccountSettings({ profile, busy, run, refresh, notice }: {
         void run(async () => {
           await classroomRequest("password", Object.fromEntries(fields));
           form.reset();
-          notice("Password changed.");
+          notice(l("Password changed.", "Contraseña cambiada."));
         });
       }}>
         <fieldset disabled={busy} className="learning-fields">
-          <label>Current password<input type="password" name="password" required autoComplete="current-password" /></label>
-          <label>New password<input type="password" name="nextPassword" required minLength={10} maxLength={72} autoComplete="new-password" /></label>
-          <button>Change password</button>
+          <label>{l("Current password", "Contraseña actual")}<input type="password" name="password" required maxLength={72} autoComplete="current-password" /></label>
+          <label>{l("New password", "Nueva contraseña")}<input type="password" name="nextPassword" required minLength={10} maxLength={72} autoComplete="new-password" /></label>
+          <button>{l("Change password", "Cambiar contraseña")}</button>
         </fieldset>
       </form>
     </>}
-    {!confirm ? <button className="mt-4" disabled={busy} onClick={() => setConfirm(true)}>Delete account</button> : (
-      <form className="mt-4" onSubmit={(event) => { event.preventDefault(); action("delete", new FormData(event.currentTarget), "Your account has been deleted."); }}>
+    {!confirm ? <button className="mt-4" disabled={busy} onClick={() => setConfirm(true)}>{l("Delete account", "Eliminar cuenta")}</button> : (
+      <form className="mt-4" onSubmit={(event) => { event.preventDefault(); action("delete", new FormData(event.currentTarget), l("Your account has been deleted.", "Se eliminó tu cuenta.")); }}>
         <fieldset disabled={busy} className="learning-fields">
-          <legend>{profile.deleting ? "Finish deleting your account" : "Permanently delete your account"}</legend>
-          <p>{profile.role === "teacher" ? "This removes your classrooms, assignments, and classroom submissions. Students keep independent work." : "This removes your private worksheets, progress, and classroom submissions."}</p>
-          <label>Current password for deletion<input type="password" name="password" required autoComplete="current-password" /></label>
-          <label>Type DELETE to confirm<input name="confirmation" pattern="DELETE" required /></label>
-          <div className="actions"><button>Confirm deletion</button>{!profile.deleting && <button type="button" onClick={() => setConfirm(false)}>Cancel</button>}</div>
+          <legend>{profile.deleting ? l("Finish deleting your account", "Termina de eliminar tu cuenta") : l("Permanently delete your account", "Elimina tu cuenta de forma permanente")}</legend>
+          <p>{profile.role === "teacher" ? l("This removes your classrooms, assignments, and classroom submissions. Students keep independent work.", "Se eliminan tus clases, tareas y entregas. Los estudiantes conservan su trabajo independiente.") : l("This removes your private worksheets, progress, and classroom submissions.", "Se eliminan tus hojas privadas, tu progreso y tus entregas de clase.")}</p>
+          <label>{l("Current password for deletion", "Contraseña actual para eliminar la cuenta")}<input type="password" name="password" required maxLength={72} autoComplete="current-password" /></label>
+          <label>{l("Type DELETE to confirm", "Escribe DELETE para confirmar")}<input name="confirmation" pattern="DELETE" maxLength={6} required /></label>
+          <div className="actions"><button>{l("Confirm deletion", "Confirmar eliminación")}</button>{!profile.deleting && <button type="button" onClick={() => setConfirm(false)}>{l("Cancel", "Cancelar")}</button>}</div>
         </fieldset>
       </form>
     )}

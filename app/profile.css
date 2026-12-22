@@ -1,0 +1,96 @@
+.profile-header-tools {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: .55rem;
+}
+.profile-menu > summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .35rem;
+  min-width: 44px;
+  min-height: 44px;
+  padding: .3rem .55rem;
+  border: 1px solid var(--line);
+  border-radius: .75rem;
+  color: var(--ink);
+  background: white;
+  cursor: pointer;
+}
+.profile-menu { position: relative; }
+.profile-menu > summary::-webkit-details-marker { display: none; }
+.profile-menu > summary:hover { border-color: var(--blue); }
+.profile-menu-panel {
+  position: absolute;
+  z-index: 30;
+  inset-inline-end: 0;
+  top: calc(100% + .35rem);
+  display: grid;
+  gap: .3rem;
+  width: min(16.5rem, 88vw);
+  padding: .6rem;
+  overflow-wrap: anywhere;
+  box-shadow: 0 .4rem 1.5rem #101b3722;
+}
+.profile-menu-name { padding: .55rem; border-bottom: 1px solid var(--line); }
+.profile-menu-panel > :is(a, button) {
+  justify-content: flex-start;
+  padding: .55rem;
+  min-height: 44px;
+  white-space: normal;
+  border-radius: .45rem;
+}
+.profile-menu-panel > a:hover { color: var(--blue); text-decoration: underline; }
+.profile-menu-preferences { padding: .55rem; }
+.profile-menu-preferences > summary { cursor: pointer; }
+.profile-demo-exit,
+.profile-text-link { color: var(--blue); text-decoration: underline; text-underline-offset: .2em; }
+.profile-avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: #eae8ff;
+  color: #31258b;
+  overflow: hidden;
+  font-size: .85rem;
+  font-weight: 750;
+}
+.profile-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.profile-page { width: min(38rem, 100%); margin: 0 auto; display: grid; gap: 1rem; min-width: 0; overflow-wrap: anywhere; }
+.profile-page h1 { margin-bottom: .1rem; }
+.profile-page :is(button, .primary) { white-space: normal; text-align: center; max-width: 100%; }
+.profile-page fieldset { min-inline-size: 0; width: 100%; }
+.profile-editor .learning-fields { gap: 1rem; }
+.profile-field { display: grid; gap: .3rem; width: 100%; min-width: 0; }
+.profile-field label { display: block; }
+.profile-field :is(input, textarea)[aria-invalid] { border-color: #a32626; }
+.profile-over-limit { color: #912729; }
+.profile-picture { display: flex; align-items: flex-start; flex-wrap: wrap; gap: .8rem; max-width: 100%; }
+.profile-picture .profile-avatar { width: 4rem; height: 4rem; font-size: 1.25rem; }
+.profile-picture-controls { display: grid; gap: .5rem; max-width: 100%; min-width: 0; }
+.profile-picture-controls input[type="file"] { max-width: 100%; }
+.profile-picture-controls button { justify-self: start; }
+.profile-toggle { display: flex !important; align-items: flex-start; gap: .55rem !important; width: fit-content !important; min-height: 32px; cursor: pointer; }
+.profile-toggle input[type="checkbox"] { width: 1.1rem; height: 1.1rem; margin-top: .2rem; padding: 0; flex: 0 0 auto; accent-color: var(--blue); }
+.profile-preferences { display: grid; gap: .8rem; padding: .35rem 0; }
+.profile-preferences legend { font-weight: 700; margin-bottom: .25rem; }
+.profile-options { display: flex; flex-wrap: wrap; gap: .4rem; }
+.profile-options button { padding: .45rem .65rem; min-height: 44px; white-space: normal; }
+.profile-options button[aria-pressed="true"] { color: var(--ink); background: #ecebff; border-color: var(--blue); }
+.classmate-section { margin-top: 1rem; }
+.classmate-profile { display: flex; gap: .65rem; overflow-wrap: anywhere; min-width: 0; align-items: flex-start; }
+.classmate-profile > div { min-width: 0; }
+.classmate-profile p { white-space: pre-wrap; margin-top: .2rem; }
+.profile-handle { color: var(--muted); }
+.learning-list > li > div { min-width: 0; overflow-wrap: anywhere; }
+.contrast .profile-avatar { color: black; background: white; border: 1px solid black; }
+.contrast .profile-options button[aria-pressed="true"] { background: #00166f; color: white; }
+@media (max-width: 440px) {
+  .profile-header-tools { margin-inline-start: auto; }
+  .profile-menu-panel { max-height: 74dvh; overflow: auto; }
+}

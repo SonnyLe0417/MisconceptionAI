@@ -51,10 +51,20 @@ const errors: Record<string, [number, string]> = {
   rate: [429, "Too many attempts. Try again in 15 minutes."],
   "read-only": [409, "This worksheet is not accepting changes."],
   conflict: [409, "This work changed elsewhere. Reload it before making another change."],
+  "username-taken": [409, "That username is already in use."],
+  "profile-invalid": [400, "Check your profile fields and character limits."],
 };
 
 export async function learningCommand(actor: string, action: string, args: object = {}) {
-  const { data, error } = await learningAdmin().rpc("learning_command", { actor, action, args });
+  return runCommand("learning_command", actor, action, args);
+}
+
+export async function profileCommand(actor: string, action: string, args: object = {}) {
+  return runCommand("learning_profile", actor, action, args);
+}
+
+async function runCommand(procedure: string, actor: string, action: string, args: object) {
+  const { data, error } = await learningAdmin().rpc(procedure, { actor, action, args });
   if (error || !data || typeof data !== "object")
     throw new ApiError(503, "The classroom could not be updated. Try again.");
   if (typeof data.error === "string") {

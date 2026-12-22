@@ -2,42 +2,21 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, BookOpen, Check, CircleAlert, FileText, GraduationCap, Lightbulb, X } from "lucide-react";
-import { AccountForm, type Session } from "./classroom/Account";
-import { classroomRequest } from "./classroom/client";
+import { AccountForm } from "./classroom/Account";
+import { useAccount } from "./AccountState";
 import { useLanguage } from "./locale";
 import "./classroom/classroom.css";
 import "./landing.css";
 
 export default function Landing() {
   const { l } = useLanguage();
-  const [session, setSession] = useState<Session>();
-  const [sessionError, setSessionError] = useState(false);
-  const [attempt, setAttempt] = useState(0);
+  const { session, sessionError, refreshAccount } = useAccount();
   const [mode, setMode] = useState<"signin" | "signup" | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
   const pending = useRef(false);
-
-  useEffect(() => {
-    let active = true;
-    function loadSession() {
-      void classroomRequest<Session>().then(
-        (result) => { if (active) { setSession(result); setSessionError(false); } },
-        () => { if (active) { setSession(undefined); setSessionError(true); } },
-      );
-    }
-    function restoreSession(event: PageTransitionEvent) {
-      if (event.persisted) loadSession();
-    }
-    loadSession();
-    window.addEventListener("pageshow", restoreSession);
-    return () => {
-      active = false;
-      window.removeEventListener("pageshow", restoreSession);
-    };
-  }, [attempt]);
 
   useEffect(() => {
     const panel = dialog.current;
@@ -153,7 +132,7 @@ export default function Landing() {
           refresh={async () => { dialog.current?.close(); window.location.assign("/classroom"); }} />}
         {sessionError && <div className="landing-account-status">
           <p role="alert">{l("Could not reach sign-in. Try again.", "No se pudo conectar con el inicio de sesión. Inténtalo de nuevo.")}</p>
-          <button type="button" onClick={() => { setSessionError(false); setAttempt(attempt + 1); }}>{l("Retry", "Reintentar")}</button>
+          <button type="button" onClick={() => void refreshAccount().catch(() => {})}>{l("Retry", "Reintentar")}</button>
         </div>}
         {session && !session.configured && <p className="landing-account-status" role="status">
           {l("Classroom sign-in is unavailable here. You can still use the worksheet checker as a guest.", "El inicio de sesión no está disponible. Puedes usar el verificador como invitado.")}

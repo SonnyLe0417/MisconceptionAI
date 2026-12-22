@@ -1,8 +1,10 @@
 import { createHash, randomBytes } from "node:crypto";
+import sharp from "sharp";
 import { z } from "zod";
 import { ApiError, readJson, sameOrigin } from "../../../lib/access";
 import { MathInputError, previewMath } from "../../../lib/expression";
-import { authClient, learningAdmin, learningCommand, learningConfigured } from "../../../lib/learning-server";
+import { authClient, learningAdmin, learningCommand, learningConfigured, profileCommand } from "../../../lib/learning-server";
+import { profileLength, profileLimits, profilePhotoLimit } from "../../../lib/profile";
 import { DemoProvider } from "../../../lib/provider";
 
 const json = (data: unknown, status = 200) =>
@@ -13,6 +15,7 @@ const password = z.string().min(1).max(72);
 const newPassword = password.min(10);
 const code = z.string().trim().regex(/^\d{6,10}$/);
 const name = z.string().trim().min(1).max(80);
+const profileText = (limit: number) => z.string().refine(s => profileLength(s) <= limit && !s.includes("\0")).transform(s => s.trim());
 const role = z.enum(["teacher", "student"]);
 const roomDetails = { name, description: z.string().trim().max(1000) };
 const assignmentDetails = {
@@ -34,6 +37,14 @@ const schemas = {
   signout: z.strictObject({}),
   onboard: z.strictObject({ name, role }),
   rename: z.strictObject({ name }),
+  "save-profile": z.strictObject({
+    name: profileText(profileLimits.name).refine(Boolean),
+    username: z.string().max(profileLimits.username).regex(/^[a-zA-Z0-9_]*$/).toLowerCase(),
+    bio: profileText(profileLimits.bio),
+    pronouns: profileText(profileLimits.pronouns),
+    shareBio: z.boolean(), sharePronouns: z.boolean(),
+    photo: z.string().min(12).max(4 * Math.ceil(profilePhotoLimit / 3)).regex(/^[a-zA-Z0-9+/]+={0,2}$/).nullable().optional(),
+  }),
   list: z.strictObject({}),
   room: z.strictObject({ id }),
   "create-room": z.strictObject(roomDetails),
@@ -94,17 +105,43 @@ async function confirmedUser(supabase: Awaited<ReturnType<typeof authClient>>) {
   return data.user;
 }
 
+async function encodeProfilePhoto(base64: string) {
+  try {
+    const input = Buffer.from(base64, "base64");
+    if (input.length > profilePhotoLimit) throw new Error();
+    const image = sharp(input, { limitInputPixels: 12_000_000, failOn: "warning" });
+    const { format } = await image.metadata();
+    if (!format || !["jpeg", "png", "webp"].includes(format)) throw new Error();
+    const result = await image.rotate().resize(256, 256, { fit: "cover" }).webp({ quality: 82 }).toBuffer();
+    return result.toString("base64");
+  } catch {
+    throw new ApiError(400, "Choose a valid PNG, JPEG, or WebP photo under 1 MB and 12 megapixels.");
+  }
+}
+
 export async function GET(request: Request) {
   try {
-    const attachment = new URL(request.url).searchParams.get("attachment");
+    const query = new URL(request.url).searchParams;
+    const attachment = query.get("attachment");
+    const photo = query.get("photo");
     const registration = process.env.ENABLE_CLASSROOM_REGISTRATION === "true";
     if (!learningConfigured()) {
-      if (attachment) throw new ApiError(404, "The attachment is unavailable.");
+      if (attachment || photo) throw new ApiError(404, "The file is unavailable.");
       return json({ configured: false, registration: false });
     }
     const localEmailInbox = /^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\]):54381\/?$/.test(process.env.SUPABASE_URL ?? "")
       ? "http://localhost:54384" : undefined;
     const supabase = await authClient(request);
+    if (photo) {
+      const keys = z.object({ target: id, room: id.nullable() }).safeParse({ target: photo, room: query.get("room") });
+      if (!keys.success) throw new ApiError(404, "The photo is unavailable.");
+      const user = await confirmedUser(supabase);
+      const result = await profileCommand(user.id, "photo", keys.data);
+      if (!result.content) throw new ApiError(404, "The photo is unavailable.");
+      return new Response(new Uint8Array(Buffer.from(result.content, "base64")), {
+        headers: { "Content-Type": "image/webp", "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" },
+      });
+    }
     if (attachment) {
       const key = id.safeParse(attachment);
       if (!key.success) throw new ApiError(404, "The attachment is unavailable.");
@@ -123,7 +160,7 @@ export async function GET(request: Request) {
     if (error && error.status !== 401 && error.status !== 403 && error.name !== "AuthSessionMissingError")
       throw new ApiError(503, "Sign-in service is temporarily unavailable.");
     const user = data.user?.email_confirmed_at ? data.user : null;
-    const result = user ? await learningCommand(user.id, "profile") : null;
+    const result = user ? await profileCommand(user.id, "get") : null;
     return json({ configured: true, registration, signedIn: !!user, profile: result?.profile ?? null, localEmailInbox });
   } catch (error) {
     return fail(error);
@@ -132,7 +169,7 @@ export async function GET(request: Request) {
 
 async function readAction<K extends keyof typeof schemas>(payload: unknown, action: K): Promise<z.infer<(typeof schemas)[K]>> {
   const parsed = schemas[action].safeParse(payload);
-  if (!parsed.success) throw new ApiError(400, "Check the highlighted form details and try again.");
+  if (!parsed.success) throw new ApiError(400, action === "save-profile" ? "Check your profile fields and character limits." : "Check the highlighted form details and try again.");
   return parsed.data as z.infer<(typeof schemas)[K]>;
 }
 
@@ -142,7 +179,7 @@ export async function POST(request: Request) {
     const actionValue = new URL(request.url).searchParams.get("action");
     if (!actionValue || !Object.hasOwn(schemas, actionValue)) throw new ApiError(404, "Action unavailable.");
     const action = actionValue as keyof typeof schemas;
-    const payload = await readJson(request, action === "attachment-set" ? 2_680_000 : 32_768);
+    const payload = await readJson(request, action === "attachment-set" ? 2_680_000 : action === "save-profile" ? 1_350_000 : 32_768);
     const supabase = await authClient(request);
     if (action === "signup" || action === "resend") {
       if (process.env.ENABLE_CLASSROOM_REGISTRATION !== "true") throw new ApiError(403, "Public registration is closed.");
@@ -193,6 +230,17 @@ export async function POST(request: Request) {
       return json({ ok: true });
     }
     const user = await confirmedUser(supabase);
+    if (action === "save-profile") {
+      const body = await readAction(payload, action);
+      if (typeof body.photo === "string") body.photo = await encodeProfilePhoto(body.photo);
+      return json(await profileCommand(user.id, "save", body));
+    }
+    if (action === "room") {
+      const body = await readAction(payload, action);
+      const room = await learningCommand(user.id, "room", body);
+      const { members } = room.room.archived ? { members: [] } : await profileCommand(user.id, "members", { room: body.id });
+      return json({ ...room, members });
+    }
     if (action === "password" || action === "delete") {
       const body = await readAction(payload, action);
       if (!user.email) throw new ApiError(403, "An email account is required.");
