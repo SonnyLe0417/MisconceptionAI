@@ -44,6 +44,9 @@ try {
   await dialog.getByRole("button", { name: "Retry", exact: true }).click();
   await dialog.getByLabel("Email", { exact: true }).waitFor();
   assert.equal(await dialog.getByRole("button", { name: "Create account" }).count(), 0);
+  await dialog.getByRole("button", { name: "Enter verification code" }).click();
+  await dialog.getByRole("heading", { name: "Verify your email" }).waitFor();
+  assert.equal(await dialog.getByRole("link", { name: "Open the local email inbox" }).count(), 0);
 
   for (const [i, answer] of ["2x+6=14", "3/6+2/6", "7+4+2"].entries()) {
     await page.goto(base + "/workspace");

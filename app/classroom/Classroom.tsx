@@ -167,7 +167,7 @@ export default function Classroom() {
     catch (exception) {
       setError(exception instanceof Error ? exception.message : "Could not complete this action.");
       if (exception instanceof ClassroomError && exception.status === 401 && session?.signedIn) {
-        setSession({ configured: true, registration: session.registration });
+        setSession({ ...session, signedIn: false, profile: null });
         setHome(undefined);
         setView({ mode: "home" });
         setSettings(false);

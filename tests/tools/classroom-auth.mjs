@@ -66,6 +66,7 @@ let browser;
 try {
   const guest = await context();
   assert.equal((await session(guest)).registration, true);
+  assert.equal((await session(guest)).localEmailInbox, "http://localhost:54384");
   await call(guest, "list", {}, 401);
   assert.equal((await guest.post("/api/diagnose", { data: { classCode: "DEMO", work: ["2+3", "6"] } })).status(), 200);
   const teacher = await account("Teacher-A", "teacher");
@@ -167,6 +168,7 @@ try {
   await teacherForm.getByLabel("Password", { exact: true }).fill(password);
   await teacherForm.getByRole("button", { name: "Create an account", exact: true }).click();
   await teacherForm.getByRole("heading", { name: "Verify your email" }).waitFor();
+  assert.equal(await teacherForm.getByRole("link", { name: "Open the local email inbox" }).getAttribute("href"), "http://localhost:54384");
   assert.equal(teacherPage.url(), base + "/");
   const verification = await emailCode(browserEmail, "Verify");
   await teacherForm.getByLabel("Email code", { exact: true }).fill(verification.code);
@@ -188,6 +190,8 @@ try {
   await teacherForm.getByRole("button", { name: "Forgot password" }).click();
   await teacherForm.getByLabel("Email", { exact: true }).fill(browserEmail);
   await teacherForm.getByRole("button", { name: "Recover your account" }).click();
+  await teacherForm.getByRole("heading", { name: "Set a new password" }).waitFor();
+  assert.equal(await teacherForm.getByRole("link", { name: "Open the local email inbox" }).getAttribute("target"), "_blank");
   const newCode = await emailCode(browserEmail, "Reset");
   await teacherForm.getByLabel("Email code", { exact: true }).fill(newCode.code);
   await teacherForm.getByLabel("New password").fill(replacement);

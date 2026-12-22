@@ -4,6 +4,8 @@
 
 Use the Supabase CLI and Docker. `supabase start` applies the additive migration to the local project and starts an email catcher. Use `supabase status` to get the local URL, publishable key, and server-only secret key. Run the app with these values in `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and `SUPABASE_SECRET_KEY`. Set `ENABLE_CLASSROOM_REGISTRATION=true` **only in the local test environment** to exercise registration. Locally, the API listens on port 54381 and the email catcher on port 54384. The end-to-end test expects the app on `http://127.0.0.1:3331`.
 
+Open the [local email inbox](http://localhost:54384) for verification and recovery codes during local testing. The signup and recovery forms link to it when the app uses this local stack. Local messages stay in the email catcher.
+
 Run `node tests/tools/classroom-auth.mjs` against this disposable stack with Playwright Chromium installed. Set `CLASSROOM_TEST_EXPIRE_CODES=1` to include the expired verification-code test. The test creates synthetic accounts, never sends external mail, and deletes the accounts after a successful run. Run `tests/classroom-permissions.sql` only against a disposable database with the migration applied. Its SQL fixtures roll back.
 
 ## Hosted release gate

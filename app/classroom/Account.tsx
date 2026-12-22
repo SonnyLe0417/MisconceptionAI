@@ -5,7 +5,7 @@ import { useLanguage } from "../locale";
 import { classroomRequest, value, type Run } from "./client";
 
 export type Profile = { id: string; name: string; role: "teacher" | "student"; deleting: boolean };
-export type Session = { configured: boolean; registration: boolean; signedIn?: boolean; profile?: Profile | null };
+export type Session = { configured: boolean; registration: boolean; signedIn?: boolean; profile?: Profile | null; localEmailInbox?: string };
 
 export function AccountForm({ session, busy, run, refresh, notice, initialMode = "signin" }: {
   session: Session; busy: boolean; run: Run; refresh: () => Promise<void>; notice: (message: string) => void;
@@ -22,18 +22,21 @@ export function AccountForm({ session, busy, run, refresh, notice, initialMode =
     const timer = setTimeout(() => setSeconds(seconds - 1), 1000);
     return () => clearTimeout(timer);
   }, [seconds]);
+  function codeNotice(emailMessage: string) {
+    notice(session.localEmailInbox ? l("Code requested.", "Código solicitado.") : emailMessage);
+  }
   function submit(fields: FormData) {
     return run(async () => {
       if (mode === "recover") {
         await classroomRequest("recover", { email });
         setMode("reset");
         setSeconds(60);
-        notice(l("If the account exists, a recovery code will arrive by email.", "Si la cuenta existe, recibirás un código de recuperación por correo."));
+        codeNotice(l("If the account exists, a recovery code will arrive by email.", "Si la cuenta existe, recibirás un código de recuperación por correo."));
       } else if (mode === "signup") {
         await classroomRequest("signup", { email, password: value(fields, "password") });
         setMode("verify");
         setSeconds(60);
-        notice(l("Check your email for a verification code.", "Busca el código de verificación en tu correo."));
+        codeNotice(l("Check your email for a verification code.", "Busca el código de verificación en tu correo."));
       } else if (mode === "reset") {
         await classroomRequest("reset", { email, code: value(fields, "code"), password: value(fields, "password") });
         setMode("signin");
@@ -57,6 +60,10 @@ export function AccountForm({ session, busy, run, refresh, notice, initialMode =
   return (
     <section className="card learning-panel">
       <h2>{title}</h2>
+      {session.localEmailInbox && mode !== "signin" && <p className="learning-mail-note">
+        {l("This preview sends codes to a local test inbox.", "Esta versión de prueba envía los códigos a un buzón local.")}{" "}
+        <a href={session.localEmailInbox} target="_blank" rel="noreferrer">{l("Open the local email inbox", "Abrir el buzón local")}</a>
+      </p>}
       <form key={mode} onSubmit={(event) => { event.preventDefault(); void submit(new FormData(event.currentTarget)); }}>
         <fieldset disabled={busy} className="learning-fields">
           <label>{l("Email", "Correo electrónico")}<input name="email" type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} /></label>
@@ -80,7 +87,7 @@ export function AccountForm({ session, busy, run, refresh, notice, initialMode =
           <button disabled={busy || !email || seconds > 0} onClick={() => void run(async () => {
             await classroomRequest(mode === "verify" ? "resend" : "recover", { email });
             setSeconds(60);
-            notice(l("Check your email for a new code.", "Busca el nuevo código en tu correo."));
+            codeNotice(l("Check your email for a new code.", "Busca el nuevo código en tu correo."));
           })}>{seconds ? l(`Resend in ${seconds}s`, `Reenviar en ${seconds} s`) : l("Resend code", "Reenviar código")}</button>}
       </div>
     </section>

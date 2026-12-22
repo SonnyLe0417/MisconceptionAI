@@ -102,6 +102,8 @@ export async function GET(request: Request) {
       if (attachment) throw new ApiError(404, "The attachment is unavailable.");
       return json({ configured: false, registration: false });
     }
+    const localEmailInbox = /^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\]):54381\/?$/.test(process.env.SUPABASE_URL ?? "")
+      ? "http://localhost:54384" : undefined;
     const supabase = await authClient(request);
     if (attachment) {
       const key = id.safeParse(attachment);
@@ -122,7 +124,7 @@ export async function GET(request: Request) {
       throw new ApiError(503, "Sign-in service is temporarily unavailable.");
     const user = data.user?.email_confirmed_at ? data.user : null;
     const result = user ? await learningCommand(user.id, "profile") : null;
-    return json({ configured: true, registration, signedIn: !!user, profile: result?.profile ?? null });
+    return json({ configured: true, registration, signedIn: !!user, profile: result?.profile ?? null, localEmailInbox });
   } catch (error) {
     return fail(error);
   }

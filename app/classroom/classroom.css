@@ -28,6 +28,11 @@
 .learning-panel h2, .learning-panel h3, .learning-panel p {
   margin-block: 0 .55rem;
 }
+.learning-mail-note a {
+  text-decoration: underline;
+  text-underline-offset: .15em;
+  font-weight: 700;
+}
 .learning-fields {
   margin: .65rem 0;
   justify-items: start;
