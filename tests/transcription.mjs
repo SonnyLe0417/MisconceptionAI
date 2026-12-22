@@ -55,7 +55,7 @@ try {
   await pasteLines(manual, missingSigns);
   assert.equal(await step(manual, 4).inputValue(), "x=3");
   assert.equal(await manual.getByRole("button", { name: "Check steps", exact: true }).count(), 0);
-  assert.equal(await manual.getByRole("button", { name: "Save private copy" }).count(), 0);
+  assert.equal(await manual.getByRole("button", { name: "Save to Library" }).count(), 0);
   assert.ok(await manual.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await step(manual, 1).press("Enter");
   await step(manual, 3).fill(correct[2]);
@@ -67,12 +67,12 @@ try {
   await manual.getByText(/No error detected/).waitFor();
   assert.deepEqual(checked, [correct, correct]);
   assert.equal(await manual.locator(".line.bad").count(), 0);
-  await manual.getByRole("button", { name: "Save private copy" }).waitFor();
+  await manual.getByRole("button", { name: "Save to Library" }).waitFor();
   assert.ok(await manual.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 
   const edit = manual.getByRole("button", { name: "Edit transcription" });
   await edit.click();
-  assert.equal(await manual.getByRole("button", { name: "Save private copy" }).count(), 0);
+  assert.equal(await manual.getByRole("button", { name: "Save to Library" }).count(), 0);
   await step(manual, 3).fill(missingSigns[2]);
   await step(manual, 4).fill(missingSigns[3]);
   failNext = true;
@@ -80,7 +80,7 @@ try {
   await manual.getByRole("button", { name: "Retry", exact: true }).waitFor();
   await step(manual, 3).fill(correct[2]);
   assert.equal(await manual.getByRole("button", { name: "Retry", exact: true }).count(), 0);
-  assert.equal(await manual.getByRole("button", { name: "Save private copy" }).count(), 0);
+  assert.equal(await manual.getByRole("button", { name: "Save to Library" }).count(), 0);
   assert.equal(checked.length, 3);
   await step(manual, 3).fill(missingSigns[2]);
   await review(manual).click();
@@ -154,7 +154,7 @@ try {
   await review(connected).waitFor();
   assert.equal(await connected.getByRole("heading", { name: "Your step check" }).count(), 0);
   assert.equal(await connected.getByRole("button", { name: "Retry", exact: true }).count(), 0);
-  assert.equal(await connected.getByRole("button", { name: "Save private copy" }).count(), 0);
+  assert.equal(await connected.getByRole("button", { name: "Save to Library" }).count(), 0);
 
   await connected.route("**/api/diagnose", route => route.continue({ postData: JSON.stringify({ ...route.request().postDataJSON(), judge: true }) }));
   await step(connected, 3).fill("6");

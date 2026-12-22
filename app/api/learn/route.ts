@@ -5,6 +5,7 @@ import { ApiError, readJson, sameOrigin } from "../../../lib/access";
 import { MathInputError, previewMath } from "../../../lib/expression";
 import { authClient, learningAdmin, learningCommand, learningConfigured, profileCommand } from "../../../lib/learning-server";
 import { profileLength, profileLimits, profilePhotoLimit } from "../../../lib/profile";
+import { libraryCoverBytes, libraryCoverDimension, libraryCursor, libraryEntry, libraryPageSize } from "../../../lib/library";
 import { DemoProvider } from "../../../lib/provider";
 
 const json = (data: unknown, status = 200) =>
@@ -24,6 +25,8 @@ const assignmentDetails = {
   due: z.iso.date().nullable(),
 };
 const lines = z.array(z.string().trim().min(1).max(200)).max(20);
+const coverCharacters = 4 * Math.ceil(libraryCoverBytes / 3);
+const coverData = z.string().min(12).max(coverCharacters).regex(/^[a-zA-Z0-9+/]+={0,2}$/);
 const work = { id, lines, revision: z.int().min(0).max(2147483646) };
 const schemas = {
   signup: z.strictObject({ email, password: newPassword }),
@@ -46,6 +49,9 @@ const schemas = {
     photo: z.string().min(12).max(4 * Math.ceil(profilePhotoLimit / 3)).regex(/^[a-zA-Z0-9+/]+={0,2}$/).nullable().optional(),
   }),
   list: z.strictObject({}),
+  library: z.strictObject({ before: libraryCursor.nullable().optional() }),
+  "library-item": z.strictObject({ id }),
+  "library-cover-set": z.strictObject({ id, cover: coverData }),
   room: z.strictObject({ id }),
   "create-room": z.strictObject(roomDetails),
   "edit-room": z.strictObject({ id, ...roomDetails }),
@@ -71,7 +77,7 @@ const schemas = {
       content: z.string().min(12).max(2666668).regex(/^[a-zA-Z0-9+/]+={0,2}$/),
     }),
   ]),
-  independent: z.strictObject({ title: name, lines: lines.optional() }),
+  independent: z.strictObject({ title: name, lines: lines.optional(), cover: coverData.optional() }),
   work: z.strictObject({ id }),
   save: z.strictObject(work),
   submit: z.strictObject({ ...work, lines: lines.min(1), retry: id }),
@@ -119,19 +125,52 @@ async function encodeProfilePhoto(base64: string) {
   }
 }
 
+async function encodeLibraryCover(base64: string) {
+  try {
+    const input = Buffer.from(base64, "base64");
+    if (input.length > libraryCoverBytes) throw new Error();
+    const image = sharp(input, { limitInputPixels: libraryCoverDimension ** 2, failOn: "warning" });
+    if ((await image.metadata()).format !== "jpeg") throw new Error();
+    const cover = await image.rotate().resize(libraryCoverDimension, libraryCoverDimension, {
+      fit: "inside", withoutEnlargement: true,
+    }).jpeg({ quality: 76 }).toBuffer();
+    if (cover.length > libraryCoverBytes) throw new Error();
+    return cover.toString("base64");
+  } catch {
+    throw new ApiError(400, "Could not prepare this worksheet cover. Choose another image.");
+  }
+}
+
+async function libraryItem(actor: string, target: string, operation: "item" | "cover" | "set-cover", cover?: string) {
+  const { data, error } = await learningAdmin().rpc("learning_library_item", { actor, target, operation, cover });
+  if (error) throw new ApiError(503, "Your worksheet is temporarily unavailable.");
+  if (!data) throw new ApiError(404, "This worksheet or cover is unavailable.");
+  return data;
+}
+
 export async function GET(request: Request) {
   try {
     const query = new URL(request.url).searchParams;
     const attachment = query.get("attachment");
     const photo = query.get("photo");
+    const libraryCover = query.get("libraryCover");
     const registration = process.env.ENABLE_CLASSROOM_REGISTRATION === "true";
     if (!learningConfigured()) {
-      if (attachment || photo) throw new ApiError(404, "The file is unavailable.");
+      if (attachment || photo || libraryCover) throw new ApiError(404, "The file is unavailable.");
       return json({ configured: false, registration: false });
     }
     const localEmailInbox = /^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\]):54381\/?$/.test(process.env.SUPABASE_URL ?? "")
       ? "http://localhost:54384" : undefined;
     const supabase = await authClient(request);
+    if (libraryCover) {
+      const target = id.safeParse(libraryCover);
+      if (!target.success) throw new ApiError(404, "The cover is unavailable.");
+      const user = await confirmedUser(supabase);
+      const { content } = z.object({ content: z.string() }).parse(await libraryItem(user.id, target.data, "cover"));
+      return new Response(new Uint8Array(Buffer.from(content, "base64")), {
+        headers: { "Content-Type": "image/jpeg", "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" },
+      });
+    }
     if (photo) {
       const keys = z.object({ target: id, room: id.nullable() }).safeParse({ target: photo, room: query.get("room") });
       if (!keys.success) throw new ApiError(404, "The photo is unavailable.");
@@ -179,7 +218,9 @@ export async function POST(request: Request) {
     const actionValue = new URL(request.url).searchParams.get("action");
     if (!actionValue || !Object.hasOwn(schemas, actionValue)) throw new ApiError(404, "Action unavailable.");
     const action = actionValue as keyof typeof schemas;
-    const payload = await readJson(request, action === "attachment-set" ? 2_680_000 : action === "save-profile" ? 1_350_000 : 32_768);
+    const limit = action === "attachment-set" ? 2_680_000 : action === "save-profile" ? 1_350_000
+      : action === "independent" || action === "library-cover-set" ? coverCharacters + 32_768 : 32_768;
+    const payload = await readJson(request, limit);
     const supabase = await authClient(request);
     if (action === "signup" || action === "resend") {
       if (process.env.ENABLE_CLASSROOM_REGISTRATION !== "true") throw new ApiError(403, "Public registration is closed.");
@@ -230,6 +271,36 @@ export async function POST(request: Request) {
       return json({ ok: true });
     }
     const user = await confirmedUser(supabase);
+    if (action === "library") {
+      const { before } = await readAction(payload, action);
+      const { data, error } = await learningAdmin().rpc("learning_library", {
+        actor: user.id, before_time: before?.updated_at ?? null, before_id: before?.id ?? null,
+      });
+      if (error) throw new ApiError(503, "Could not load your Library. Try again.");
+      if (data === null) throw new ApiError(403, "An active student account is required to open Library.");
+      const rows = z.array(libraryEntry).max(libraryPageSize + 1).parse(data);
+      const items = rows.slice(0, libraryPageSize);
+      const last = items.at(-1);
+      return json({ items, next: last && rows.length > libraryPageSize ? { id: last.id, updated_at: last.updated_at } : null });
+    }
+    if (action === "library-item") {
+      const { id } = await readAction(payload, action);
+      return json(libraryEntry.parse(await libraryItem(user.id, id, "item")));
+    }
+    if (action === "library-cover-set") {
+      const { id, cover } = await readAction(payload, action);
+      return json(await libraryItem(user.id, id, "set-cover", await encodeLibraryCover(cover)));
+    }
+    if (action === "independent") {
+      const { cover, ...args } = await readAction(payload, action);
+      if (!cover) return json(await learningCommand(user.id, action, args));
+      const { data, error } = await learningAdmin().rpc("learning_library_save", {
+        actor: user.id, args, cover: await encodeLibraryCover(cover),
+      });
+      if (error || !data) throw new ApiError(503, "Could not save this worksheet. Try again.");
+      if (data.error) throw new ApiError(403, "An active student account is required to save this worksheet.");
+      return json(z.object({ id }).parse(data));
+    }
     if (action === "save-profile") {
       const body = await readAction(payload, action);
       if (typeof body.photo === "string") body.photo = await encodeProfilePhoto(body.photo);

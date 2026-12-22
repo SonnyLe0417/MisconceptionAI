@@ -20,11 +20,14 @@ import {
   FlaskConical,
 } from "lucide-react";
 import { samples, skills } from "../lib/taxonomy";
-import { prepare } from "../lib/image";
+import { prepare, prepareLibraryCover } from "../lib/image";
 import { MathLine, useApi } from "./shared";
 import { Whiteboard } from "./Whiteboard";
 import { Paper } from "./art";
 import { classroomRequest } from "./classroom/client";
+import { useAccount } from "./AccountState";
+import { WorksheetPhoto } from "./WorksheetPhoto";
+import "./worksheet.css";
 function StudentMath({ value }: { value: string }) {
   const preview = previewMath(value);
   return preview ? <MathLine s={preview} /> : <span>{value}</span>;
@@ -32,6 +35,7 @@ function StudentMath({ value }: { value: string }) {
 
 export default function Workspace() {
   const { es, l, tr } = useLanguage();
+  const { session } = useAccount();
   const { demo, judge, run, cancel, busy: checking, notice, warn, accounts } = useApi(),
     file = useRef<HTMLInputElement>(null),
     camera = useRef<HTMLInputElement>(null),
@@ -66,6 +70,7 @@ export default function Workspace() {
   const [scan, extracted] = useState<(Extracted | null)[]>([]);
   const [preparing, setPreparing] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
+  const [worksheetPhoto, setWorksheetPhoto] = useState<number>();
   const [savingCopy, setSavingCopy] = useState(false);
   const copyPending = useRef(false);
   const busy = preparing || checking;
@@ -110,8 +115,10 @@ export default function Workspace() {
         warn(l("Use Classroom to sign in as a student, then save a private copy here.", "Inicia sesión como estudiante en Clase y luego guarda una copia privada aquí."));
         return;
       }
-      const saved = await classroomRequest<{ id: string }>("independent", { title: l("Independent worksheet", "Hoja independiente"), lines });
-      if (revision.current === version) location.assign("/classroom?work=" + encodeURIComponent(saved.id));
+      const cover = image ? await prepareLibraryCover(image) : undefined;
+      if (revision.current !== version) return;
+      await classroomRequest("independent", { title: l("Independent worksheet", "Hoja independiente"), lines, cover });
+      if (revision.current === version) location.assign("/library");
     } catch (error) {
       if (revision.current === version) warn(error instanceof Error ? error.message : "Could not save your private worksheet.");
     } finally {
@@ -138,7 +145,7 @@ export default function Workspace() {
       release();
     };
   }, []);
-  async function load(source?: File | string, rotate = false) {
+  async function load(source?: File | string, rotate = false, whiteboard = false) {
     if (!source) return;
     stop();
     const version = invalidateReview();
@@ -147,13 +154,15 @@ export default function Workspace() {
       const f = typeof source === "string"
         ? new File([await (await fetch(source)).blob()], "worksheet.jpg", { type: "image/jpeg" })
         : source;
-      const url = await prepare(f, rotate);
+      const grouped = !whiteboard && !judge && !!session?.signedIn && !!session.profile && !session.profile.deleting;
+      const url = await prepare(f, rotate, grouped ? 2400 : 1500);
       if (version !== revision.current) return;
       pic(url);
+      setWorksheetPhoto(grouped ? version : undefined);
       pick(-1);
       extracted([]);
       setWork(["", ""]);
-      if (!demo)
+      if (!demo && !grouped)
         run("scan", { image: url }, (r) => {
           extracted(r.lines);
           setWork(
@@ -295,7 +304,10 @@ export default function Workspace() {
         </button>
         <button onClick={stop}>{l("Cancel", "Cancelar")}</button>
       </div>
-      {!work.length ? (
+      {worksheetPhoto !== undefined && image ? (
+        <WorksheetPhoto key={worksheetPhoto} image={image} replace={() => file.current?.click()}
+          retake={() => void capture()} student={session?.profile?.role === "student"} />
+      ) : !work.length ? (
         <>
           <div className="welcome">
             <div>
@@ -370,7 +382,7 @@ export default function Workspace() {
                 </button>
               </div>
               {drawing ? (
-                <Whiteboard scan={load} />
+                <Whiteboard scan={source => load(source, false, true)} />
               ) : (
                 <>
                   <Paper />
@@ -399,8 +411,8 @@ export default function Workspace() {
                   <small>
                     <LockKeyhole />
                     {l(
-                      "Your image is never saved by this app",
-                      "La aplicación no guarda tu imagen",
+                      "Images saved to Library become private covers",
+                      "Las imágenes guardadas en Biblioteca son portadas privadas",
                     )}
                   </small>
                 </>
@@ -497,7 +509,7 @@ export default function Workspace() {
               )}
             </small>
           )}{" "}
-          {demo && (
+          {demo && !session?.profile && (
             <small className="mt-8">
               <FlaskConical />{" "}
               {l(
@@ -702,7 +714,7 @@ export default function Workspace() {
               )}
               {accounts && (!image || confirmed) && work.some((line) => line.trim()) && (
                 <button disabled={busy || savingCopy} onClick={() => void savePrivateCopy()}>
-                  {savingCopy ? l("Saving…", "Guardando…") : l("Save private copy", "Guardar copia privada")}
+                  {savingCopy ? l("Saving…", "Guardando…") : l("Save to Library", "Guardar en Biblioteca")}
                 </button>
               )}
               {idx === -1 && (

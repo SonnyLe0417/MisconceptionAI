@@ -1,0 +1,70 @@
+.worksheet-photo .card { min-width: 0; }
+.worksheet-preview {
+  position: relative;
+  display: table;
+  margin: 16px auto;
+  max-width: 100%;
+  overflow: hidden;
+}
+.worksheet-preview img { display: block; width: auto; max-width: 100%; max-height: 65vh; }
+.worksheet-crop { position: absolute; border: 2px dashed white; box-shadow: 0 0 0 200vmax #18223cad; pointer-events: none; }
+.worksheet-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-block: 10px; }
+.worksheet-crop-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.worksheet-crop-controls label, .worksheet-problem-body > label { display: grid; gap: 6px; min-width: 0; }
+.worksheet-crop-controls input, .worksheet-line input, .worksheet-problem-body > label input, .worksheet-problem select { width: 100%; min-width: 0; }
+.worksheet-scan { margin-top: 18px; }
+.worksheet-problem { margin: 14px 0; border: 1px solid var(--line, #d3dbea); border-radius: 14px; }
+.worksheet-problem-toggle { width: 100%; justify-content: space-between; gap: 8px; border: 0; border-radius: inherit; text-align: start; box-shadow: none; }
+.worksheet-problem-toggle > span { flex: 1; min-width: 0; }
+.worksheet-problem-toggle[aria-expanded="true"] > svg { transform: rotate(180deg); }
+.worksheet-problem-preview { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-weight: 400; }
+.worksheet-problem-body { padding: 0 14px 14px; border: 0; }
+.worksheet-problem-body > label { margin-bottom: 12px; }
+.worksheet-lines { display: grid; gap: 6px; }
+.worksheet-line { display: grid; align-items: start; grid-template-columns: 1.5rem minmax(0, 1fr) auto; gap: 6px; }
+.worksheet-line-number { align-self: start; line-height: 44px; text-align: center; font-weight: 700; }
+.worksheet-line-input { min-width: 0; }
+.worksheet-line-input input { min-height: 44px; padding: 7px 10px; }
+.worksheet-unreadable { display: block; margin: 2px 0; color: var(--muted); font-size: .82em; }
+.worksheet-step-options { position: relative; }
+.worksheet-step-options summary {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  list-style: none;
+}
+.worksheet-step-options summary::-webkit-details-marker { display: none; }
+.worksheet-step-menu {
+  position: absolute;
+  inset-inline-end: 0;
+  z-index: 4;
+  width: min(13rem, 70vw);
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: white;
+  box-shadow: 0 6px 20px #19233e24;
+}
+.worksheet-step-menu button { width: 100%; justify-content: start; text-align: start; border: 0; box-shadow: none; padding: 8px; }
+.worksheet-step-menu button:hover:not(:disabled) { background: #edf2ff; }
+.worksheet-feedback { border-top: 1px solid var(--line, #d3dbea); margin-top: 16px; padding-top: 10px; }
+
+@media (min-width: 801px) {
+  .worksheet-photo { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+}
+@media (min-width: 901px) and (min-height: 760px) {
+  .worksheet-original:not(:has(.worksheet-crop-controls)) { position: sticky; top: 12px; }
+  .worksheet-original .worksheet-preview img { max-height: 50vh; }
+  .worksheet-review-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    padding: 8px 0;
+    background: white;
+    border-top: 1px solid var(--line);
+  }
+}

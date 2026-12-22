@@ -5,11 +5,13 @@ import {
   ChartNoAxesColumn,
   ChevronDown,
   Layers,
+  LibraryBig,
   Users,
 } from "lucide-react";
 import { Language, useLanguage } from "./locale";
 import { ShieldCheck } from "lucide-react";
 import { AccountMenu } from "./AccountMenu";
+import { useAccount } from "./AccountState";
 import { DisplayPreferences } from "./DisplaySettings";
 import { usePathname } from "next/navigation";
 import { tourEvent } from "../lib/tourEvent";
@@ -49,6 +51,7 @@ export const Room = createContext({
   accounts: false,
 });
 export function Shell({ children }: { children: React.ReactNode }) {
+  const { session: account } = useAccount();
   const path = usePathname(),
     [session, setSession] = useState<ReturnType<typeof classroomSession.parse>>(
       { member: null, connected: false },
@@ -82,6 +85,13 @@ export function Shell({ children }: { children: React.ReactNode }) {
     document.documentElement.classList.toggle("largeText", large);
   }, [es, contrast, large]);
   const code = judge ? "DEMO" : (session.member?.room ?? "DEMO");
+  const studentLibrary = !judge && account?.signedIn && account.profile?.role === "student" && !account.profile.deleting;
+  const navigation = [
+    { label: l("Workspace", "Espacio de trabajo"), Icon: ScanLine, href: "/workspace" },
+    { label: l("Classroom", "Clase"), Icon: ChartNoAxesColumn, href: judge ? "/teacher?judge=1" : "/classroom" },
+    ...(studentLibrary ? [{ label: l("Library", "Biblioteca"), Icon: LibraryBig, href: "/library" }] : []),
+    { label: l("Impact", "Impacto"), Icon: ShieldCheck, href: "/impact" },
+  ];
   async function changeMembership(action: "join" | "leave", data: object) {
     if (membershipBusy) return;
     setMembershipBusy(true);
@@ -133,26 +143,19 @@ export function Shell({ children }: { children: React.ReactNode }) {
               Misconception<span>AI</span>
             </a>
             <nav aria-label={l("Main", "Principal")}>
-              {["Workspace", "Classroom", "Impact"].map(
-                (label, i) => {
-                  const Icon = [
-                      ScanLine,
-                      ChartNoAxesColumn,
-                      ShieldCheck,
-                    ][i],
-                    href = ["/workspace", judge ? "/teacher?judge=1" : "/classroom", "/impact"][i];
-                  const active = path === href || (i === 1 && path === "/teacher");
+              {navigation.map(
+                ({ label, Icon, href }) => {
+                  const active = path === href || href === "/library" && path.startsWith("/library/") ||
+                    ((href === "/classroom" || judge && href.startsWith("/teacher")) && path === "/teacher");
                   return (
                     <a
-                      key={label}
+                      key={href}
                       href={href}
                       aria-current={active ? "page" : undefined}
                       className={active ? "active" : ""}
                     >
                       <Icon />
-                      {es
-                        ? ["Espacio de trabajo", "Clase", "Impacto"][i]
-                        : label}
+                      {label}
                     </a>
                   );
                 },
