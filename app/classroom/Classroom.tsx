@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { BookOpen, ChartNoAxesColumn, Settings2, Users } from "lucide-react";
 import { skills } from "../../lib/taxonomy";
 import { AccountForm, Onboard } from "./Account";
 import { useAccount } from "../AccountState";
@@ -254,12 +255,20 @@ export default function Classroom() {
         </section>}
       </div>}
       {room && <div className="learning-grid">
-        <section className="card learning-panel">
-          <h2>{room.room.name}</h2>
-          <p className="learning-lines">{room.room.description}</p>
+        <section className="card learning-panel classroom-overview">
+          <div className="classroom-overview-header">
+            <span className="classroom-overview-icon"><BookOpen aria-hidden="true" /></span>
+            <div>
+              <span className="classroom-eyebrow">Classroom overview</span>
+              <h2>{room.room.name}</h2>
+            </div>
+          </div>
+          {room.room.description && <p className="learning-lines">{room.room.description}</p>}
           {room.room.archived && <p>Archived. Classwork is read-only.</p>}
           {room.owner ? <>
-            <div className="actions">
+            <div className="classroom-controls">
+              <h3><Settings2 aria-hidden="true" /> Classroom controls</h3>
+              <div className="classroom-control-actions">
               <button disabled={busy} onClick={() => {
                 if (!room.room.archived && !window.confirm("Archive this classroom? Its assignments and submissions will be preserved.")) return;
                 void run(async () => {
@@ -278,12 +287,14 @@ export default function Classroom() {
                   setJoinCode("");
                 })}>Deactivate join code</button>}
               </>}
+              </div>
             </div>
-            {joinCode && <p>Share this join code <strong className="learning-code">{joinCode}</strong></p>}
+            {joinCode && <div className="classroom-join-code"><span>Share this join code</span><strong className="learning-code">{joinCode}</strong></div>}
             {!room.room.archived && <details className="mt-4"><summary>Edit classroom</summary>
               <Form busy={busy} label="Save classroom" onSubmit={(fields) => void run(() => changeRoom("edit-room", { id: room.room.id, name: value(fields, "name"), description: value(fields, "description") }, "Classroom updated."))}><RoomFields room={room.room} /></Form>
             </details>}
-            <h3 className="mt-4">Student roster</h3>
+            <section className="classroom-overview-section">
+            <h3><Users aria-hidden="true" /> Student roster <span className="classroom-count">{room.roster?.length ?? 0}</span></h3>
             {!room.roster?.length && <p>No students have joined.</p>}
             <ul className="learning-list">{room.roster?.map((member) => <li key={member.id}>
               <div><ProfileSummary profile={room.members?.find(person => person.id === member.id) ?? member} room={room.room.id} />
@@ -292,9 +303,12 @@ export default function Classroom() {
                 if (window.confirm("Remove this student from the classroom?")) void run(() => changeRoom("remove", { id: room.room.id, student: member.id }, "Student removed."));
               }}>Remove</button>}
             </li>)}</ul>
-            <h3 className="mt-4">Predictions from submitted steps</h3>
+            </section>
+            <section className="classroom-overview-section">
+            <h3><ChartNoAxesColumn aria-hidden="true" /> Predictions from submitted steps</h3>
             {room.misconceptions?.length ? <ul>{room.misconceptions.map(({ skill, total }) => <li key={skill}>{skills[skill]?.[0]} · {total}</li>)}</ul> :
               <p>No specific predictions in the submitted steps yet.</p>}
+            </section>
             {room.tutoring && <TutoringSummary report={room.tutoring} />}
           </> : <><button disabled={busy} onClick={() => {
             if (window.confirm("Leave this classroom? Access to class worksheets will end.")) void run(async () => {
@@ -330,7 +344,7 @@ export default function Classroom() {
 }
 
 function TutoringSummary({ report }: { report: TutoringReport }) {
-  return <section className="mt-4" aria-label="Tutoring outcomes">
+  return <section className="classroom-overview-section classroom-tutoring" aria-label="Tutoring outcomes">
     <h3>Tutoring outcomes from turned-in worksheets</h3>
     <dl className="learning-counts">
       <div><dt>Detected mathematical errors</dt><dd>{report.errors}</dd></div>
