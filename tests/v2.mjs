@@ -19,7 +19,7 @@ try {
   }
   const text = (s) => page.getByText(s, { exact: true });
   await page.goto(base + "/workspace");
-  await page.getByText("Draw / Whiteboard").click();
+  await page.getByRole("button", { name: "Whiteboard", exact: true }).click();
   const canvas = page.locator("canvas"),
     box = await canvas.boundingBox();
   await page.mouse.move(box.x + 20, box.y + 20);

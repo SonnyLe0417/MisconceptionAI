@@ -16,28 +16,27 @@ try {
     });
     assert.equal(response.status(), 404);
   }
+  const accountsDisabled = page.waitForResponse("**/api/learn");
   await page.route("**/api/learn", (route) => route.fulfill({
     json: { configured: false, registration: false },
   }), { times: 1 });
   await page.goto(base);
-  await page.getByRole("heading", { name: "Find where the math went wrong." }).waitFor();
+  await page.getByRole("heading", { name: "Find the first math misstep" }).waitFor();
+  await accountsDisabled;
   const signIn = page.getByRole("button", { name: "Sign in", exact: true });
-  await signIn.focus();
-  await page.keyboard.press("Enter");
   const dialog = page.getByRole("dialog", { name: "Classroom account" });
-  await dialog.getByText(/Classroom sign-in is unavailable/).waitFor();
+  await signIn.waitFor({ state: "hidden" });
   assert.equal(await page.getByRole("button", { name: "Create account" }).count(), 0);
-  await page.keyboard.press("Escape");
-  await dialog.waitFor({ state: "hidden" });
-  assert.ok(await signIn.evaluate((button) => button === document.activeElement));
   await page.getByRole("link", { name: "Try the worksheet checker" }).click();
   await page.waitForURL(base + "/workspace");
   await page.locator(".drop").waitFor();
 
   await page.route("**/api/learn", (route) => route.fulfill({ status: 503, json: { error: "Unavailable" } }), { times: 1 });
   await page.goto(base);
-  await signIn.click();
+  await signIn.focus();
+  await page.keyboard.press("Enter");
   await dialog.getByRole("alert").waitFor();
+  await dialog.getByRole("link", { name: "Continue as a guest" }).waitFor();
   await page.route("**/api/learn", (route) => route.fulfill({
     json: { configured: true, registration: false, signedIn: false },
   }), { times: 1 });
@@ -47,6 +46,9 @@ try {
   await dialog.getByRole("button", { name: "Enter verification code" }).click();
   await dialog.getByRole("heading", { name: "Verify your email" }).waitFor();
   assert.equal(await dialog.getByRole("link", { name: "Open the local email inbox" }).count(), 0);
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  assert.ok(await signIn.evaluate((button) => button === document.activeElement));
 
   for (const [i, answer] of ["2x+6=14", "3/6+2/6", "7+4+2"].entries()) {
     await page.goto(base + "/workspace");
@@ -72,7 +74,7 @@ try {
   await page.keyboard.press("Escape");
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto(base);
-  await page.getByRole("heading", { name: "Find where the math went wrong." }).waitFor();
+  await page.getByRole("heading", { name: "Find the first math misstep" }).waitFor();
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.getByRole("link", { name: "Try the worksheet checker" }).click();
   await page.locator(".drop").waitFor();

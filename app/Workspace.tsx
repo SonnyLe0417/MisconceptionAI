@@ -13,9 +13,12 @@ import {
   Plus,
   Check,
   ChevronRight,
+  FileUp,
+  PencilLine,
   RotateCw,
   ScanLine,
   ListChecks,
+  Type,
   X,
   FlaskConical,
 } from "lucide-react";
@@ -23,7 +26,6 @@ import { samples, skills } from "../lib/taxonomy";
 import { prepare, prepareLibraryCover } from "../lib/image";
 import { MathLine, useApi } from "./shared";
 import { Whiteboard } from "./Whiteboard";
-import { Paper } from "./art";
 import { classroomRequest } from "./classroom/client";
 import { useAccount } from "./AccountState";
 import { WorksheetPhoto } from "./WorksheetPhoto";
@@ -390,31 +392,28 @@ export default function Workspace() {
         <>
           <div className="welcome">
             <div>
-              <small className="eyebrow">
-                {l("Math workspace", "Espacio de matemáticas")}
-              </small>
               <h1>
-                {l("Find the first misstep.", "Encuentra el primer error.")}
+                {l("Worksheet checker", "Verificador de hojas de trabajo")}
               </h1>
               <p>
                 {l(
-                  "Bring your math work. Get a question that helps you fix it yourself.",
-                  "Trae tus cálculos. Recibe una pregunta que te ayude a corregirlos.",
+                  "Check your steps and get a hint where the math first goes wrong.",
+                  "Revisa tus pasos y recibe una pista en el primer error.",
                 )}
               </p>
             </div>
             <div className="quickstart">
-              <a className="primary" href="/?judge=1">
-                {l("Take the 60-second tour", "Recorrido de 60 segundos")}{" "}
-                <ArrowRight />
+              <a href="/?judge=1">
+                {l("60-second tour", "Recorrido de 60 segundos")}{" "}
+                <ArrowRight aria-hidden="true" />
               </a>
               <a href="/compare">
                 {l(
-                  "Same answer, different mistakes →",
-                  "Misma respuesta, errores distintos →",
+                  "Compare mistakes",
+                  "Comparar errores",
                 )}
               </a>
-              <a href="/impact#evidence">{l("Test the AI", "Evaluar la IA")}</a>
+              <a href="/impact#evidence">{l("See the evidence", "Ver la evidencia")}</a>
             </div>
           </div>
           <div className="start">
@@ -439,7 +438,7 @@ export default function Workspace() {
                     draw(false);
                   }}
                 >
-                  {l("Image upload", "Subir imagen")}
+                  <Upload aria-hidden="true" /> {l("Upload", "Subir")}
                 </button>
                 <button
                   aria-pressed={drawing}
@@ -448,7 +447,7 @@ export default function Workspace() {
                     draw(true);
                   }}
                 >
-                  {l("Draw / Whiteboard", "Pizarra")}
+                  <PencilLine aria-hidden="true" /> {l("Whiteboard", "Pizarra")}
                 </button>
                 <button
                   onClick={() => {
@@ -457,14 +456,14 @@ export default function Workspace() {
                     pick(-1);
                   }}
                 >
-                  {l("Type steps", "Escribir")}
+                  <Type aria-hidden="true" /> {l("Type steps", "Escribir")}
                 </button>
               </div>
               {drawing ? (
                 <Whiteboard scan={source => load(source, false, true)} />
               ) : (
-                <>
-                  <Paper />
+                <div className="upload-area">
+                  <span className="upload-mark"><FileUp aria-hidden="true" /></span>
                   <h2>
                     {l("Drop your work here", "Arrastra tu trabajo aquí")}
                   </h2>
@@ -494,61 +493,47 @@ export default function Workspace() {
                       "Las imágenes guardadas en Biblioteca son portadas privadas",
                     )}
                   </small>
-                </>
+                </div>
               )}
             </section>
             <section className="card examples">
               <h2>{l("Try a sample", "Prueba un ejemplo")}</h2>
               <p>
                 {l(
-                  "Instant feedback. No upload needed.",
-                  "Respuesta inmediata sin subir imágenes.",
+                  "Start with a worked example",
+                  "Empieza con un ejemplo resuelto",
                 )}
               </p>
-              {samples.map(([name, topic, first, ...rest], i) => (
-                <button
-                  className={"example tint" + i}
-                  key={
-                    es
-                      ? [
-                          "Distribución",
-                          "Suma de fracciones",
-                          "Signos negativos",
-                        ][i]
-                      : name
-                  }
-                  onClick={() => {
-                    stop();
-                    pick(i);
-                    editSteps([first, ...rest]);
-                  }}
-                >
-                  <span className="paper">{first}</span>
-                  <span>
-                    {es
-                      ? [
-                          "Distribución",
-                          "Suma de fracciones",
-                          "Signos negativos",
-                        ][i]
-                      : name}
-                    <small>
-                      {es ? ["Álgebra", "Fracciones", "Enteros"][i] : topic}
-                    </small>
-                  </span>
-                  <ChevronRight />
-                </button>
-              ))}
+              <div className="example-list">
+                {samples.map(([name, topic, first, ...rest], i) => (
+                  <button
+                    className="example"
+                    key={name}
+                    onClick={() => {
+                      stop();
+                      pick(i);
+                      editSteps([first, ...rest]);
+                    }}
+                  >
+                    <span className="paper">{first}</span>
+                    <span>
+                      {es ? ["Distribución", "Suma de fracciones", "Signos negativos"][i] : name}
+                      <small>{es ? ["Álgebra", "Fracciones", "Enteros"][i] : topic}</small>
+                    </span>
+                    <ChevronRight aria-hidden="true" />
+                  </button>
+                ))}
+              </div>
             </section>
           </div>
           <section className="steps">
             <h2>{l("How it works", "Cómo funciona")}</h2>
             <div>
               {[ScanLine, ListChecks].map((I, i) => (
-                <article className={"tint" + i} key={i}>
-                  <i>
-                    <I />
-                  </i>
+                <article key={i}>
+                  <span className="steps-icon" aria-hidden="true">
+                    <I aria-hidden="true" />
+                  </span>
                   <div>
                     <b>
                       {
@@ -653,12 +638,10 @@ export default function Workspace() {
                   </div>
                 </>
               ) : (
-                <div className={"tint" + sample}>
-                  <div className="paper large">
-                    {(samples[sample]?.slice(2) ?? work).map((l, i) => (
-                      <div key={i}>{l}</div>
-                    ))}
-                  </div>
+                <div className="paper large">
+                  {(samples[sample]?.slice(2) ?? work).map((line, i) => (
+                    <div key={i}>{line}</div>
+                  ))}
                 </div>
               )}
             </section>
@@ -926,7 +909,7 @@ export default function Workspace() {
                       success(undefined);
                     }}
                   />
-                  <button disabled={busy} className="primary">
+                  <button disabled={busy} className="primary shrink-0">
                     {l("Check fix", "Verificar")}
                   </button>
                 </form>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, BookOpen, Check, CircleAlert, FileText, GraduationCap, Lightbulb, X } from "lucide-react";
+import { ArrowRight, BookOpen, ChevronDown, FileText, GraduationCap, X } from "lucide-react";
 import { AccountForm } from "./classroom/Account";
 import { useAccount } from "./AccountState";
 import { useLanguage } from "./locale";
@@ -42,46 +42,46 @@ export default function Landing() {
   return <div className="landing">
     <section className="landing-hero" aria-labelledby="landing-title">
       <div className="landing-intro">
-        <h1 id="landing-title">{l("Find where the math went wrong.", "Descubre dónde falló el cálculo.")}</h1>
+        <h1 id="landing-title">{l("Find the first math misstep", "Encuentra el primer error de cálculo")}</h1>
         <p>{l(
-          "MisconceptionAI checks math work line by line, highlights the first mistake, and gives a hint to help the student fix it.",
-          "MisconceptionAI revisa el trabajo paso a paso, señala el primer error y da una pista para que el estudiante lo corrija.",
+          "Check your work line by line. Get a hint at the first mistake so you can fix it yourself.",
+          "Revisa tu trabajo paso a paso. Recibe una pista en el primer error para que puedas corregirlo.",
         )}</p>
         <div className="landing-actions">
-          {session?.signedIn ? <a className="primary" href="/classroom">
-            {l("Open Classroom", "Abrir Clase")} <ArrowRight aria-hidden="true" />
-          </a> : <>
-            <button type="button" className="primary" aria-haspopup="dialog" onClick={() => setMode("signin")}>
-              {l("Sign in", "Iniciar sesión")} <ArrowRight aria-hidden="true" />
+          <a className="primary" href="/workspace">
+            {l("Try the worksheet checker", "Probar el verificador")} <ArrowRight aria-hidden="true" />
+          </a>
+          {session?.signedIn ? <a className="landing-secondary" href="/classroom">
+            {l("Open Classroom", "Abrir clase")}
+          </a> : session?.configured !== false &&
+            <button type="button" className="landing-secondary" aria-haspopup="dialog" onClick={() => setMode("signin")}>
+              {l("Sign in", "Iniciar sesión")}
             </button>
-            {session?.registration && <button type="button" aria-haspopup="dialog" onClick={() => setMode("signup")}>
-              {l("Create account", "Crear cuenta")}
-            </button>}
-          </>}
+          }
         </div>
-        <a className="landing-guest" href="/workspace">
-          {l("Try the worksheet checker", "Probar el verificador")} <ArrowRight size={17} aria-hidden="true" />
-        </a>
       </div>
 
       <figure className="landing-example">
-        <figcaption><FileText size={19} aria-hidden="true" /> {l("Example worksheet", "Ejemplo de trabajo")}</figcaption>
-        <ol className="landing-steps">
-          <li>
-            <span className="landing-step-icon"><Check size={17} aria-hidden="true" /></span>
-            <span className="landing-equation">2(<var>x</var> + 3) = 14</span>
-            <small>{l("Starting equation", "Ecuación inicial")}</small>
-          </li>
-          <li className="landing-misstep">
-            <span className="landing-step-icon"><CircleAlert size={17} aria-hidden="true" /></span>
-            <span className="landing-equation">2<var>x</var> + 3 = 14</span>
-            <small>{l("First mistake", "Primer error")}</small>
-          </li>
-        </ol>
-        <div className="landing-hint">
-          <Lightbulb size={20} aria-hidden="true" />
-          <div><strong>{l("Incomplete distribution", "Distribución incompleta")}</strong>
-            <p>{l("The 2 was applied only to x. What is 2 times 3?", "El 2 solo se aplicó a x. ¿Cuánto es 2 por 3?")}</p>
+        <figcaption><FileText aria-hidden="true" /> {l("Example worksheet", "Ejemplo de trabajo")}</figcaption>
+        <div className="landing-sheet">
+          <strong className="landing-sheet-title">{l("The distributive property", "La propiedad distributiva")}</strong>
+          <ol className="landing-steps" role="list">
+            <li>
+              <span className="landing-step-number" aria-hidden="true">1</span>
+              <span className="landing-equation">2(x + 3) = 14</span>
+              <small>{l("Starting equation", "Ecuación inicial")}</small>
+            </li>
+            <li className="landing-misstep">
+              <span className="landing-step-number" aria-hidden="true">2</span>
+              <span className="landing-equation">2x + <mark>3</mark> = 14</span>
+              <small>{l("First mistake", "Primer error")}</small>
+            </li>
+          </ol>
+          <div className="landing-hint">
+            <small>{l("Hint", "Pista")}</small>
+            <div><strong>{l("Incomplete distribution", "Distribución incompleta")}</strong>
+              <p>{l("The 2 was applied only to x. What is 2 times 3?", "El 2 solo se aplicó a x. ¿Cuánto es 2 por 3?")}</p>
+            </div>
           </div>
         </div>
       </figure>
@@ -104,11 +104,11 @@ export default function Landing() {
       <h2 id="landing-help-title">{l("Help", "Ayuda")}</h2>
       <div>
         <details>
-          <summary>{l("Do I need an account?", "¿Necesito una cuenta?")}</summary>
+          <summary>{l("Do I need an account?", "¿Necesito una cuenta?")} <ChevronDown aria-hidden="true" /></summary>
           <p>{l("Use the worksheet checker as a guest. Sign in to join or manage classrooms or to save private work as a student.", "Usa el verificador como invitado. Inicia sesión para unirte a una clase, administrarla o guardar tu trabajo privado como estudiante.")}</p>
         </details>
         <details>
-          <summary>{l("Who can see my classroom work?", "¿Quién puede ver mi trabajo de clase?")}</summary>
+          <summary>{l("Who can see my classroom work?", "¿Quién puede ver mi trabajo de clase?")} <ChevronDown aria-hidden="true" /></summary>
           <p>{l("Teachers see the work you turn in to a classroom they own. Your drafts and independent work are private.", "Tus docentes ven el trabajo que entregas a su clase. Tus borradores y tu trabajo independiente son privados.")}</p>
         </details>
       </div>
@@ -117,6 +117,9 @@ export default function Landing() {
     <footer className="landing-footer">
       <strong>MisconceptionAI</strong>
       <div>
+        {!session?.signedIn && session?.registration && <button type="button" className="landing-secondary" aria-haspopup="dialog" onClick={() => setMode("signup")}>
+          {l("Create account", "Crear cuenta")}
+        </button>}
         <a href="/impact#privacy">{l("Privacy", "Privacidad")}</a>
         <a href="#help">{l("Help", "Ayuda")}</a>
       </div>
@@ -131,12 +134,20 @@ export default function Landing() {
         {session?.configured && <AccountForm session={session} initialMode={mode} busy={busy} run={run} notice={setMessage}
           refresh={async () => { dialog.current?.close(); window.location.assign("/classroom"); }} />}
         {sessionError && <div className="landing-account-status">
-          <p role="alert">{l("Could not reach sign-in. Try again.", "No se pudo conectar con el inicio de sesión. Inténtalo de nuevo.")}</p>
-          <button type="button" onClick={() => void refreshAccount().catch(() => {})}>{l("Retry", "Reintentar")}</button>
+          <h2>{l("Could not load sign-in", "No se pudo cargar el inicio de sesión")}</h2>
+          <p role="alert">{l("Try again or use the worksheet checker as a guest.", "Inténtalo de nuevo o usa el verificador como invitado.")}</p>
+          <div className="landing-account-actions">
+            <button className="primary" type="button" onClick={() => void refreshAccount().catch(() => {})}>{l("Retry", "Reintentar")}</button>
+            <a className="landing-secondary" href="/workspace">{l("Continue as a guest", "Continuar como invitado")}</a>
+          </div>
         </div>}
-        {session && !session.configured && <p className="landing-account-status" role="status">
-          {l("Classroom sign-in is unavailable here. You can still use the worksheet checker as a guest.", "El inicio de sesión no está disponible. Puedes usar el verificador como invitado.")}
-        </p>}
+        {session && !session.configured && <div className="landing-account-status">
+          <h2 role="status">{l("Classroom sign-in is unavailable", "El inicio de sesión no está disponible")}</h2>
+          <p>{l("You can still check your math as a guest.", "Puedes revisar tus cálculos como invitado.")}</p>
+          <div className="landing-account-actions">
+            <a className="primary" href="/workspace">{l("Continue as a guest", "Continuar como invitado")}</a>
+          </div>
+        </div>}
         {!session && !sessionError && <p className="landing-account-status" role="status">{l("Loading sign-in…", "Cargando el inicio de sesión…")}</p>}
         {error && <p className="landing-account-message learning-error" role="alert">{error}</p>}
         {message && <p className="landing-account-message" role="status">{message}</p>}

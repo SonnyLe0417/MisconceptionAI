@@ -50,10 +50,10 @@
   box-shadow: 0 6px 20px #19233e24;
 }
 .worksheet-step-menu button { width: 100%; justify-content: start; text-align: start; border: 0; box-shadow: none; padding: 8px; }
-.worksheet-step-menu button:hover:not(:disabled) { background: #edf2ff; }
+.worksheet-step-menu button:hover:not(:disabled) { background: var(--raised); }
 .worksheet-feedback { border-top: 1px solid var(--line, #d3dbea); margin-top: 16px; padding-top: 10px; }
-.worksheet-line[data-flagged] input { border: 2px solid #a23827; }
-.worksheet-line[data-flagged] .worksheet-line-number { color: #a23827; }
+.worksheet-line[data-flagged] input { border: 2px solid var(--mark); background: var(--mark-soft); }
+.worksheet-line[data-flagged] .worksheet-line-number { color: var(--mark); }
 .worksheet-tutor { min-width: 0; }
 .worksheet-tutor h3 { margin: 0.3rem 0 0.65rem; font-weight: 700; }
 .worksheet-evidence { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: 8px; }

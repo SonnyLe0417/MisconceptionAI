@@ -6,7 +6,9 @@ import {
   ChevronDown,
   Layers,
   LibraryBig,
+  Menu,
   Users,
+  X,
 } from "lucide-react";
 import { Language, useLanguage } from "./locale";
 import { ShieldCheck } from "lucide-react";
@@ -64,6 +66,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
     [contrast, dark] = useState(false),
     [large, zoom] = useState(false),
     [judge, tour] = useState(false);
+  const [navigationOpen, setNavigationOpen] = useState(false);
+  const navigationToggle = useRef<HTMLButtonElement>(null);
   const l = (a: string, b: string) => (es ? b : a);
   useEffect(() => {
     spanish(read("lang") === "es");
@@ -134,15 +138,23 @@ export function Shell({ children }: { children: React.ReactNode }) {
         <a className="skip" href="#content">
           {l("Skip to content", "Ir al contenido")}
         </a>
-        <header>
-          <div className="wrap flex items-center justify-between">
+        <header className={path === "/" ? "site-header site-header--home" : "site-header"} onKeyDown={(event) => {
+          if (event.key === "Escape" && navigationOpen && !event.defaultPrevented) {
+            setNavigationOpen(false);
+            navigationToggle.current?.focus();
+          }
+        }}>
+          <div className="wrap site-header-inner">
             <a href="/" className="brand">
-              <i>
-                <Layers size={24} />
-              </i>
-              Misconception<span>AI</span>
+              <Layers aria-hidden="true" />
+              MisconceptionAI
             </a>
-            <nav aria-label={l("Main", "Principal")}>
+            <button className="site-nav-toggle" type="button" ref={navigationToggle}
+              aria-label={l("Main menu", "Menú principal")} aria-controls="main-navigation" aria-expanded={navigationOpen}
+              onClick={() => setNavigationOpen(!navigationOpen)}>
+              {navigationOpen ? <X aria-hidden="true" /> : <Menu aria-hidden="true" />}
+            </button>
+            <nav id="main-navigation" aria-label={l("Main", "Principal")} data-open={navigationOpen}>
               {navigation.map(
                 ({ label, Icon, href }) => {
                   const active = path === href || href === "/library" && path.startsWith("/library/") ||
@@ -154,7 +166,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
                       aria-current={active ? "page" : undefined}
                       className={active ? "active" : ""}
                     >
-                      <Icon />
+                      <Icon aria-hidden="true" />
                       {label}
                     </a>
                   );
@@ -162,9 +174,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
               )}
             </nav>
             <div className="profile-header-tools">
-            {path !== "/" && path !== "/profile" && path !== "/settings" && !session.accounts && <div className="relative">
+            {path !== "/" && path !== "/profile" && path !== "/settings" && !session.accounts && <div className="room-switcher relative">
               <button
                 className="room"
+                title={code === "DEMO" ? l("Demo class", "Clase demo") : l("Class ", "Clase ") + code}
                 aria-expanded={open}
                 disabled={judge}
                 onClick={() => toggle(!open)}
@@ -179,7 +192,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
               </button>
               {open && (
                 <form
-                  className="card absolute right-0 top-12 z-10 w-64"
+                  className="room-panel card absolute right-0 top-12 z-10 w-64"
                   onKeyDown={(e) => {
                     if (e.key === "Escape") toggle(false);
                   }}
@@ -241,7 +254,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
             </div>
           </div>
         </header>
-        <main id="content" className="wrap">
+        <main id="content" className={path === "/" ? "wrap landing-main" : "wrap"}>
           {children}
         </main>
       </Room.Provider>
