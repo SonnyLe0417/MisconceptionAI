@@ -357,7 +357,9 @@ try {
   await teacherPage.getByLabel("Display name").fill("Homepage Teacher");
   await teacherPage.getByLabel("Account role").selectOption("teacher");
   await teacherPage.getByRole("button", { name: "Continue", exact: true }).click();
+  await teacherPage.getByRole("button", { name: "Add class" }).click();
   await teacherPage.getByRole("button", { name: "Create classroom" }).waitFor();
+  await teacherPage.getByRole("button", { name: "Close", exact: true }).click();
   await teacherPage.locator(".profile-menu > summary").click();
   await teacherPage.getByRole("link", { name: "Profile", exact: true }).click();
   await teacherPage.getByLabel("Username", { exact: true }).fill("teacher_" + tag);

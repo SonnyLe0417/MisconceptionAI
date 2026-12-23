@@ -187,3 +187,94 @@
 .contrast .classroom-overview :is(.classroom-controls, .classroom-overview-section, .learning-counts > div) {
   border-color: currentColor;
 }
+
+.classroom-home { display: grid; gap: 1.5rem; }
+.classroom-home-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 1.25rem;
+}
+.classroom-add {
+  color: var(--blue);
+  font-weight: 600;
+  border-color: var(--line-strong);
+}
+.classroom-add-panel {
+  max-width: 480px;
+  margin-bottom: 1.25rem;
+}
+.classroom-add-panel h3 { font-size: 20px; font-weight: 600; }
+.classroom-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
+  gap: 1rem;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.classroom-tile {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  align-items: stretch;
+  justify-content: stretch;
+  width: 100%;
+  height: 100%;
+  min-height: 235px;
+  padding: 0;
+  overflow: hidden;
+  text-align: left;
+  white-space: normal;
+  border: 1px solid var(--line-strong);
+  border-radius: 15px;
+  color: var(--ink);
+}
+.classroom-tile-cover {
+  display: grid;
+  align-content: space-between;
+  gap: .75rem;
+  min-height: 108px;
+  padding: 1rem 1.2rem;
+  color: #fff;
+  background: #31574a;
+}
+.classroom-tile--1 .classroom-tile-cover { background: #40576c; }
+.classroom-tile--2 .classroom-tile-cover { background: #68536a; }
+.classroom-tile--3 .classroom-tile-cover { background: #79523e; }
+.classroom-tile-cover svg { width: 21px; height: 21px; opacity: .85; }
+.classroom-tile-cover strong {
+  font-size: 21px;
+  line-height: 1.25;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.classroom-tile-body {
+  display: grid;
+  align-content: start;
+  gap: .35rem;
+  padding: .85rem 1.2rem;
+  color: var(--muted);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.classroom-tile-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  padding: .7rem 1.2rem;
+  border-top: 1px solid var(--line);
+  color: var(--blue);
+  font-size: 13px;
+  font-weight: 600;
+}
+.classroom-empty { margin-bottom: 1rem; }
+.classroom-independent { max-width: 480px; }
+.classroom-independent summary { cursor: pointer; font-weight: 600; }
+.contrast .classroom-tile-cover { background: #111; color: white; }
+@media (max-width: 480px) {
+  .classroom-home-heading { align-items: flex-start; }
+}

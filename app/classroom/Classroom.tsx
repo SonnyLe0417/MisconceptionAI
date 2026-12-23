@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { BookOpen, ChartNoAxesColumn, Settings2, Users } from "lucide-react";
+import { ArrowRight, BookOpen, ChartNoAxesColumn, Plus, Settings2, Users, X } from "lucide-react";
 import { skills } from "../../lib/taxonomy";
 import { AccountForm, Onboard } from "./Account";
 import { useAccount } from "../AccountState";
@@ -143,6 +143,7 @@ export default function Classroom() {
   const [home, setHome] = useState<HomeData>();
   const [view, setView] = useState<View>({ mode: "home" });
   const [joinCode, setJoinCode] = useState("");
+  const [addingClass, setAddingClass] = useState(false);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -228,23 +229,38 @@ export default function Classroom() {
         if (view.mode === "work" && view.returnRoom) await openRoom(view.returnRoom);
         else { await refresh(); setView({ mode: "home" }); setJoinCode(""); }
       })}>{view.mode === "work" && view.returnRoom ? "Back to classroom" : "My classrooms"}</button>}
-      {view.mode === "home" && <div className="learning-grid">
-        <section className="card learning-panel">
-          <h2>My classrooms</h2>
-          {home && !home.rooms.length && <p>No classrooms yet.</p>}
-          <ul className="learning-list">{home?.rooms.map((item) => <li key={item.id}>
-            <button disabled={busy} onClick={() => void run(() => openRoom(item.id))}>{item.name}</button>{item.archived && <small>Archived</small>}
-          </li>)}</ul>
+      {view.mode === "home" && <div className="classroom-home">
+        <section aria-labelledby="classrooms-heading">
+          <div className="classroom-home-heading">
+            <h2 id="classrooms-heading">My classrooms</h2>
+            <button type="button" className="classroom-add" aria-expanded={addingClass} aria-controls="classroom-add-panel"
+              onClick={() => setAddingClass(!addingClass)}>
+              {addingClass ? <X aria-hidden="true" /> : <Plus aria-hidden="true" />}{addingClass ? "Close" : "Add class"}
+            </button>
+          </div>
+          {addingClass && <section id="classroom-add-panel" className="card learning-panel classroom-add-panel">
+          <h3>{profile.role === "teacher" ? "Create classroom" : "Join classroom"}</h3>
           {profile.role === "teacher" ? <Form busy={busy} label="Create classroom" onSubmit={(fields) => void run(async () => {
             const result = await classroomRequest<{ id: string; code: string }>("create-room", { name: value(fields, "name"), description: value(fields, "description") });
-            await openRoom(result.id); setJoinCode(result.code); setMessage("Classroom created.");
+            await openRoom(result.id); setAddingClass(false); setJoinCode(result.code); setMessage("Classroom created.");
           })}><RoomFields /></Form> : <Form busy={busy} label="Join classroom" onSubmit={(fields) => void run(async () => {
             const result = await classroomRequest<{ id: string }>("join", { code: value(fields, "code") });
-            await openRoom(result.id);
+            await openRoom(result.id); setAddingClass(false);
           })}><label>Classroom code<input name="code" required maxLength={18} autoComplete="off" /></label></Form>}
+          </section>}
+          {home && !home.rooms.length && <p className="classroom-empty">No classrooms yet. Select Add class to get started.</p>}
+          <ul className="classroom-card-grid">{home?.rooms.map((item, index) => <li key={item.id}>
+            <button type="button" className={`classroom-tile classroom-tile--${index % 4}`} disabled={busy}
+              onClick={() => void run(() => openRoom(item.id))}>
+              <span className="classroom-tile-cover"><BookOpen aria-hidden="true" /><strong>{item.name}</strong></span>
+              <span className="classroom-tile-body"><span>{item.description || "Classroom"}</span>
+                {item.archived && <small>Archived</small>}</span>
+              <span className="classroom-tile-footer">Open classroom <ArrowRight aria-hidden="true" /></span>
+            </button>
+          </li>)}</ul>
         </section>
-        {profile.role === "student" && <section className="card learning-panel">
-          <h2>Independent worksheets</h2>
+        {profile.role === "student" && <details className="card learning-panel classroom-independent">
+          <summary>Independent worksheets</summary>
           <p>Your work stays private.</p>
           <ul className="learning-list">{home?.independent.map((item) => <li key={item.id}><button disabled={busy} onClick={() => void run(() => openWork(item.id))}>{item.title}</button></li>)}</ul>
           <Form busy={busy} label="Start worksheet" onSubmit={(fields) => void run(async () => {
@@ -252,7 +268,7 @@ export default function Classroom() {
             await openWork(result.id);
           })}><label>Worksheet name<input name="title" required maxLength={80} /></label></Form>
           <WorksheetProgress progress={home?.progress ?? []} />
-        </section>}
+        </details>}
       </div>}
       {room && <div className="learning-grid">
         <section className="card learning-panel classroom-overview">
